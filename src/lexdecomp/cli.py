@@ -17,6 +17,7 @@ EXIT_NOT_IMPLEMENTED = 3
 # command -> (help text, milestone that implements it)
 COMMANDS: dict[str, tuple[str, str]] = {
     "dictionary": ("Build token dictionaries; write drop counts and dropped-token lists", "M2"),
+    "duplicates": ("Near-duplicate atoms and noiseless recovery misses (needs synthetic)", "M2"),
     "synthetic": ("Synthetic sparse-recovery experiment (RQ1)", "M2"),
     "nulls": ("Null-baseline FVE bands", "M2"),
     "gen-data": ("Generate teacher/default responses for a concept", "M3"),
@@ -36,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--smoke", action="store_true", help="shrink all sizes (< 2 minutes)")
         return p
 
-    for name in ("dictionary", "synthetic", "nulls"):
+    for name in ("dictionary", "synthetic", "nulls", "duplicates"):
         p = add(name)
         p.add_argument("--config", required=True)
         p.add_argument("--model", help="run only this model_id from the config's dictionaries")
@@ -81,7 +82,7 @@ def _experiment(args: argparse.Namespace) -> int:
 
 HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     name: _not_implemented for name in COMMANDS
-} | {name: _experiment for name in ("dictionary", "synthetic", "nulls")}
+} | {name: _experiment for name in ("dictionary", "synthetic", "nulls", "duplicates")}
 
 
 def main(argv: list[str] | None = None) -> int:

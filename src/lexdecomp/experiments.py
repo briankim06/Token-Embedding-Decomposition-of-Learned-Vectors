@@ -182,7 +182,7 @@ def _write(root, experiment, d, cfg, metrics, raw=None, extra=None) -> Path:
 
 
 def main_experiment(experiment: str, cfg: dict, model_id: str | None, out_dir=None) -> int:
-    """Run ``dictionary``, ``synthetic`` or ``nulls`` for each selected dictionary."""
+    """Run ``dictionary``, ``synthetic``, ``nulls`` or ``duplicates`` for each dictionary."""
     root = Path(out_dir) if out_dir else RESULTS_DIR
     for d in select_dictionaries(cfg, model_id):
         cfg = {**cfg, "_start_time": now_iso()}
@@ -204,6 +204,17 @@ def main_experiment(experiment: str, cfg: dict, model_id: str | None, out_dir=No
         elif experiment == "nulls":
             metrics, raw = run_nulls(td, cfg)
             run_dir = _write(root, "nulls", d, cfg, metrics, raw)
+        elif experiment == "duplicates":
+            from lexdecomp import duplicates as dup
+
+            syn = root / "synthetic" / run_slug(d["model_id"], cfg.get("is_smoke", False))
+            if not (syn / "metrics.json").exists():
+                raise FileNotFoundError(f"run `lexdecomp synthetic` first: {syn} is missing")
+            if json.loads((syn / "metrics.json").read_text())["n_atoms"] != len(td.atoms):
+                raise ValueError(f"{syn} was built on a different dictionary")
+            metrics, misses, pairs = dup.run_duplicates(td, syn, cfg, _device(cfg))
+            extra = {"misses.jsonl": dup.jsonl(misses), "near_duplicates.jsonl": dup.jsonl(pairs)}
+            run_dir = _write(root, "duplicates", d, cfg, metrics, extra=extra)
         else:
             raise ValueError(experiment)
         print(f"wrote {run_dir}")

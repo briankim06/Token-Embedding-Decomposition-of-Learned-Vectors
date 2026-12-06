@@ -136,3 +136,20 @@ def test_model_filter_selects_one_dictionary():
     with pytest.raises(ValueError):
         experiments.select_dictionaries(cfg, "nope/model")
     assert len(experiments.select_dictionaries(apply_smoke(cfg), None)) == 1
+
+
+def test_duplicates_smoke_reads_synthetic_results(tmp_path):
+    common = ["--config", "configs/synthetic.yaml", "--smoke", "--out-dir", str(tmp_path)]
+    assert run_cli(["synthetic", *common]) == 0
+    assert run_cli(["duplicates", *common]) == 0
+    run_dir = tmp_path / "duplicates" / "gpt2-smoke"
+    m = json.loads((run_dir / "metrics.json").read_text())
+    assert set(m["atoms_with_neighbor_cosine_above"]) == {"0.99", "0.999"}
+    assert "n_misses" in m["noiseless_misses_after_2m"]
+    assert (run_dir / "misses.jsonl").exists() and (run_dir / "near_duplicates.jsonl").exists()
+
+
+def test_duplicates_requires_synthetic_results(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        run_cli(["duplicates", "--config", "configs/synthetic.yaml", "--smoke",
+                 "--out-dir", str(tmp_path)])  # fmt: skip
