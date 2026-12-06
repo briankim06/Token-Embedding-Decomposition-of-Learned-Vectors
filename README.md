@@ -3,7 +3,7 @@
 Can a learned vector be written as a weighted sum of a few token embeddings, and does that
 short sum still do what the vector did? This repo tests that idea with matching pursuit
 (MP/OMP) over token-embedding dictionaries, against null baselines, on neologism vectors
-trained on a frozen Gemma-3-1B-IT. **Status: M2 in progress (GPT-2 baselines done; Gemma baselines pending review).**
+trained on a frozen Gemma-3-1B-IT. **Status: M2 (baselines: dictionaries, synthetic recovery, null bands).**
 
 The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
 
@@ -15,8 +15,8 @@ uv sync
 uv run pytest
 ```
 
-Gemma models and the LIMA dataset are gated on the Hugging Face Hub: accept their licenses
-and run `uv run hf auth login` before M3.
+Gemma models and the LIMA dataset are gated on the Hugging Face Hub: accepting their licenses
+and running `uv run hf auth login` is required before building the Gemma dictionary or running M3.
 
 ## Commands
 

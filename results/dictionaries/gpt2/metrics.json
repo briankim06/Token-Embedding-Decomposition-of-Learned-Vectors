@@ -6,8 +6,14 @@
   },
   "dimension": 768,
   "dropped_per_reason": {
+    "added_special": 0,
+    "byte_fallback": 0,
+    "excluded": 0,
     "low_norm": 503,
-    "special": 1
+    "no_token": 0,
+    "not_word_start": 0,
+    "special": 1,
+    "unused": 0
   },
   "mean_norm": 2.0521479822214,
   "model_id": "openai-community/gpt2",

@@ -70,6 +70,14 @@ Ungated fallbacks also confirmed to exist: models `Qwen/Qwen2.5-1.5B-Instruct`,
 `Qwen/Qwen2.5-0.5B-Instruct`, `HuggingFaceTB/SmolLM2-1.7B-Instruct`; datasets
 `tatsu-lab/alpaca`, `databricks/databricks-dolly-15k`. None is selected yet.
 
+Access checks (2026-12-06, logged-in account):
+- `google/gemma-3-1b-it` at the pinned revision: config, tokenizer, and weights download. The
+  tokenizer has 262,145 entries and the embedding matrix 262,144 rows (`<image_soft_token>`, id
+  262,144, has no row). Input and output embeddings are tied.
+- `GAIR/lima` at the pinned revision: `train.jsonl` (1,030 rows) and `test.jsonl` (300 rows)
+  download, with keys `conversations` and `source`. The repo's `lima.py` loading script is not
+  needed; the JSONL files are read directly. LIMA is the question source; no fallback is needed.
+
 ## Secondary references
 
 Not read in M0 (the PRD lists them as background). Only the neologism paper was checked.
