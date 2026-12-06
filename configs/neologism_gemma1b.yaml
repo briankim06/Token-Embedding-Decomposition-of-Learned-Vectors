@@ -4,6 +4,7 @@ experiment: neologism
 model_id: google/gemma-3-1b-it
 revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752
 concepts_file: configs/concepts.yaml
+placeholder_token: "<unused0>"     # one id (6); excluded from every Gemma dictionary (M2 decision)
 question_source: GAIR/lima          # fallback recorded in results if gated access fails
 n_train_questions: 500
 n_heldout_questions: 100

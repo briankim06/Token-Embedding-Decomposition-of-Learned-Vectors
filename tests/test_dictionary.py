@@ -109,9 +109,11 @@ class _StubTokenizer:
 
 
 def test_special_token_ids_covers_special_added_unused_and_rows_without_tokens():
-    ids, counts = dmod.special_token_ids(_StubTokenizer(), n_rows=12)
-    assert ids.tolist() == [0, 1, 5, 6, 8, 10, 11]
-    assert counts == {"special": 2, "added_special": 1, "unused": 2, "no_token": 2}
+    reasons = dmod.special_token_ids(_StubTokenizer(), n_rows=12)
+    assert reasons == {
+        0: "special", 1: "special", 5: "unused", 6: "unused",
+        8: "added_special", 10: "no_token", 11: "no_token",
+    }  # fmt: skip
 
 
 def test_word_start_mask_marks_leading_space_tokens():
@@ -141,3 +143,84 @@ def test_cache_key_depends_on_model_and_revision():
     a = dmod.cache_key("m", "rev1")
     assert a == dmod.cache_key("m", "rev1")
     assert a != dmod.cache_key("m", "rev2") and a != dmod.cache_key("n", "rev1")
+
+
+# M2: per-token drop reasons, explicit exclusions, dictionary report ---------------------
+
+
+def test_dropped_maps_every_removed_id_to_its_reason():
+    E = embeddings(v=1000)
+    td = build_dictionary(E, drop_ids={0: "special", 5: "unused"}, cfg=CFG, exclude_ids=[7])
+    assert td.dropped[0] == "special" and td.dropped[5] == "unused"
+    assert td.dropped[7] == "excluded"
+    low = [i for i, r in td.dropped.items() if r == "low_norm"]
+    assert len(low) == td.stats["n_dropped_low_norm"] > 0
+    kept = set(td.token_ids.tolist())
+    assert kept.isdisjoint(td.dropped) and len(kept) + len(td.dropped) == 1000
+    assert td.stats["dropped_per_reason"] == {
+        "special": 1, "unused": 1, "excluded": 1, "low_norm": len(low),
+    }  # fmt: skip
+
+
+def test_excluded_ids_do_not_affect_mean_and_never_survive():
+    E = embeddings()
+    td = build_dictionary(E, drop_ids=[], cfg=CFG, exclude_ids=[3, 4])
+    assert 3 not in td.token_ids and 4 not in td.token_ids
+    np.testing.assert_allclose(td.mean, np.delete(E, [3, 4], axis=0).mean(axis=0))
+
+
+def test_plain_drop_id_list_is_reported_as_special():
+    td = build_dictionary(embeddings(), drop_ids=[0, 1], cfg=CFG)
+    assert td.dropped[0] == td.dropped[1] == "special"
+
+
+def test_resolve_tokens_requires_exactly_one_id():
+    tokens = np.array(["a", "<unused0>", "b", "b"])
+    assert dmod.resolve_tokens(["<unused0>"], tokens) == [1]
+    with pytest.raises(ValueError):
+        dmod.resolve_tokens(["missing"], tokens)
+    with pytest.raises(ValueError):
+        dmod.resolve_tokens(["b"], tokens)
+
+
+def test_dictionary_metrics_fields():
+    td = build_dictionary(embeddings(), drop_ids={0: "special"}, cfg=CFG, exclude_ids=[1])
+    td.stats.update(tied_embeddings=True, tokenizer_size=400, model_id="m", revision="r")
+    m = dmod.dictionary_metrics(td)
+    assert m["vocab_rows"] == 400 and m["dimension"] == 16 and m["tokenizer_size"] == 400
+    assert m["dropped_per_reason"]["special"] == 1 and m["dropped_per_reason"]["excluded"] == 1
+    assert m["norm_cutoff"] == td.stats["norm_cutoff"]
+    assert m["n_atoms"] == len(td.token_ids)
+    assert m["tied_embeddings"] is True
+    assert m["config"] == CFG and m["model_id"] == "m" and m["revision"] == "r"
+
+
+def test_dropped_token_rows_list_every_drop_with_token_string():
+    td = build_dictionary(embeddings(v=10), drop_ids={2: "unused"}, cfg=CFG, exclude_ids=[4])
+    tokens = np.array([f"t{i}" for i in range(10)])
+    rows = dmod.dropped_token_rows(td, tokens)
+    assert [r["token_id"] for r in rows] == sorted(td.dropped)
+    assert {"token_id": 2, "token": "t2", "reason": "unused"} in rows
+    assert {"token_id": 4, "token": "t4", "reason": "excluded"} in rows
+
+
+def test_tied_embeddings_detects_shared_weights():
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    model = GPT2LMHeadModel(GPT2Config(vocab_size=50, n_embd=8, n_layer=1, n_head=2))
+    assert dmod.tied_embeddings(model) is True
+    model.lm_head.weight = torch.nn.Parameter(model.lm_head.weight.detach().clone())
+    assert dmod.tied_embeddings(model) is False
+
+
+def test_gemma_dictionaries_exclude_the_neologism_placeholder():
+    """Every Gemma dictionary in the configs excludes the neologism placeholder token."""
+    from lexdecomp.runs import REPO_ROOT, load_config
+
+    placeholder = load_config(REPO_ROOT / "configs/neologism_gemma1b.yaml")["placeholder_token"]
+    assert placeholder == "<unused0>"
+    for name in ("synthetic.yaml", "nulls.yaml"):
+        cfg = load_config(REPO_ROOT / "configs" / name)
+        for d in cfg["dictionaries"]:
+            if "gemma" in d["model_id"]:
+                assert placeholder in d.get("exclude_tokens", [])

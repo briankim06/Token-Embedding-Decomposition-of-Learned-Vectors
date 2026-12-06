@@ -6,6 +6,7 @@ dictionaries:
     revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
   - model_id: google/gemma-3-1b-it
     revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752
+    exclude_tokens: ["<unused0>"]   # neologism placeholder (configs/neologism_gemma1b.yaml)
 dictionary:
   center: true
   drop_norm_percentile: 1.0
