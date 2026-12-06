@@ -135,6 +135,8 @@ def train_vector(
     micro = micro_batch or batch_size
     out = {"loss": [], "norm": [], "step_time": [], "first_step_pref_arg": None}
     for _epoch in range(epochs):
+        if max_steps is not None and len(out["loss"]) >= max_steps:
+            break
         perm = rng.permutation(len(pairs))
         for s in range(0, len(perm), batch_size):
             if max_steps is not None and len(out["loss"]) >= max_steps:

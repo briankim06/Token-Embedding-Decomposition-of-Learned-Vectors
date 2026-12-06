@@ -7,6 +7,7 @@ with code 3 and write nothing.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Callable
 
@@ -20,6 +21,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "duplicates": ("Near-duplicate atoms and noiseless recovery misses (needs synthetic)", "M2"),
     "synthetic": ("Synthetic sparse-recovery experiment (RQ1)", "M2"),
     "nulls": ("Null-baseline FVE bands", "M2"),
+    "timecheck": ("Time 20 generations and 20 training steps; project MVP M3 hours", "M3"),
     "gen-data": ("Generate teacher/default responses for a concept", "M3"),
     "train": ("Train one neologism vector", "M3"),
     "decompose": ("Decompose a trained neologism vector", "M4"),
@@ -42,14 +44,13 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--config", required=True)
         p.add_argument("--model", help="run only this model_id from the config's dictionaries")
         p.add_argument("--out-dir", help="results root (default: results/)")
-    for name in ("gen-data", "plugin"):
+    for name in ("timecheck", "gen-data", "train", "plugin"):
         p = add(name)
         p.add_argument("--config", required=True)
         p.add_argument("--concept", required=True)
-    p = add("train")
-    p.add_argument("--config", required=True)
-    p.add_argument("--concept", required=True)
-    p.add_argument("--seed", type=int, default=0)
+        if name != "plugin":
+            p.add_argument("--out-dir", help="results root (default: results/)")
+    sub.choices["train"].add_argument("--seed", type=int, default=0)
     p = add("decompose")
     p.add_argument("--run", required=True, help="results/neologism/<run_id>")
     p.add_argument("--method", choices=("mp", "omp"), default="omp")
@@ -80,12 +81,25 @@ def _experiment(args: argparse.Namespace) -> int:
     return main_experiment(args.command, cfg, args.model, args.out_dir)
 
 
-HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
-    name: _not_implemented for name in COMMANDS
-} | {name: _experiment for name in ("dictionary", "synthetic", "nulls", "duplicates")}
+def _neologism(args: argparse.Namespace) -> int:
+    from lexdecomp.neologism.pipeline import main_neologism
+
+    cfg = load_config(args.config)
+    if args.smoke:
+        cfg = apply_smoke(cfg)
+    seed = getattr(args, "seed", 0)
+    return main_neologism(args.command, cfg, args.concept, seed, args.out_dir)
+
+
+HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = (
+    {name: _not_implemented for name in COMMANDS}
+    | {name: _experiment for name in ("dictionary", "synthetic", "nulls", "duplicates")}
+    | {name: _neologism for name in ("timecheck", "gen-data", "train")}
+)
 
 
 def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     args = build_parser().parse_args(argv)
     return HANDLERS[args.command](args)
 

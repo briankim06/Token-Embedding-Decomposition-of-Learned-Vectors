@@ -6,6 +6,8 @@ revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752
 concepts_file: configs/concepts.yaml
 placeholder_token: "<unused0>"     # one id (6); excluded from every Gemma dictionary (M2 decision)
 question_source: GAIR/lima          # fallback recorded in results if gated access fails
+lima_revision: 68958e98267f5fb4a52a03ebcdae4ae59213fa7c
+data_seed: 0                        # question draws (train from train.jsonl, held-out from test.jsonl)
 n_train_questions: 500
 n_heldout_questions: 100
 samples_per_question: 1
@@ -29,7 +31,16 @@ batch_size: 8                       # assumed
 epochs: 2                           # assumed
 lr_grid: [1.0e-3, 3.0e-3, 1.0e-2]   # assumed; picked by held-out loss on seed 0
 dtype: float32
-seeds: [0, 1, 2]
+device: auto                        # mps if available
+seeds: [0]                          # MVP: seed 0 only; full P0: [0, 1, 2]
+gen_batch_size: 16                  # greedy generation batch (left-padded)
+micro_batch: 2                      # pairs per forward inside a batch of 8; same step (memory only)
+eval_batch_size: 4                  # pairs per forward for reference log-probs and held-out loss
+training_gate_min_closure: 0.5
+timecheck:
+  n: 20                             # 20 teacher + 20 default generations are timed
+  n_steps: 20
+  limit_hours: 4.0                  # projection covers MVP M3 only (decision 2026-12-07)
 smoke:
   n_train_questions: 8
   n_heldout_questions: 4
@@ -37,3 +48,8 @@ smoke:
   epochs: 1
   lr_grid: [1.0e-3]
   seeds: [0]
+  gen_batch_size: 4
+  timecheck:
+    n: 4
+    n_steps: 2
+    limit_hours: 4.0

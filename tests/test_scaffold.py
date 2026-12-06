@@ -47,9 +47,7 @@ def test_every_command_has_help(command, capsys):
 
 
 def test_stub_reports_not_implemented(capsys):
-    code = cli.main(
-        ["gen-data", "--config", "configs/neologism_gemma1b.yaml", "--concept", "x", "--smoke"]
-    )
+    code = cli.main(["plugin", "--config", "configs/plugin.yaml", "--concept", "x", "--smoke"])
     assert code == cli.EXIT_NOT_IMPLEMENTED
     assert "not implemented" in capsys.readouterr().err
 
