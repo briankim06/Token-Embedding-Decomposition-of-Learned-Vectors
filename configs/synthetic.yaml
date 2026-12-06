@@ -14,9 +14,16 @@ dictionary:
 methods: [mp, omp]
 m_values: [1, 2, 3, 5, 10, 20]
 weight_range: [0.5, 1.5]      # uniform magnitude, random sign
-snr: [.inf, 10, 3]
+snr: [.inf, 10, 3]            # power ratio ||signal||^2 / ||noise||^2 (M2 decision)
 trials_per_cell: 200
-k_max: 64
+k_max: 64                     # recall needs at most 2m picks, so each cell runs min(2m, k_max)
+device: auto                  # batched float32 path (M2 decision); auto = mps if available
+gate:                         # PRD experiment gate, on every real dictionary
+  method: omp
+  m: 3
+  snr: .inf
+  n_picks: 6
+  min_recall: 0.9             # must hold for both the float32 batched and float64 reruns
 smoke:
   dictionaries:
     - model_id: openai-community/gpt2

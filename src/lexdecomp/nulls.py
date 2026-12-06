@@ -67,7 +67,6 @@ def sample_null(name, n, rows, rng, dense_size=500):
 
 
 def recall(picks, supports, n_picks):
-    """Per trial: |{first n_picks picks} ∩ support| / m."""
-    picks, supports = np.asarray(picks), np.asarray(supports)
+    """Per trial: |{first n_picks picks} ∩ support| / m. Rows of picks may differ in length."""
     pairs = zip(picks, supports, strict=True)
-    return np.array([len(set(p[:n_picks].tolist()) & set(s.tolist())) / len(s) for p, s in pairs])
+    return np.array([len(set(list(p)[:n_picks]) & set(list(s))) / len(s) for p, s in pairs])

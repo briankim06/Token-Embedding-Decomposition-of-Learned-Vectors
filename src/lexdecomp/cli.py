@@ -1,8 +1,7 @@
 """Command-line entry point: ``uv run lexdecomp <command> [--config ...] [--smoke]``.
 
-M0 provides the skeleton only. Each command parses its arguments, loads and
-resolves its config, and then reports which milestone implements it. No
-command writes results until its milestone lands.
+Commands whose milestone has not landed load and resolve their config, then exit
+with code 3 and write nothing.
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ EXIT_NOT_IMPLEMENTED = 3
 
 # command -> (help text, milestone that implements it)
 COMMANDS: dict[str, tuple[str, str]] = {
+    "dictionary": ("Build token dictionaries; write drop counts and dropped-token lists", "M2"),
     "synthetic": ("Synthetic sparse-recovery experiment (RQ1)", "M2"),
     "nulls": ("Null-baseline FVE bands", "M2"),
     "gen-data": ("Generate teacher/default responses for a concept", "M3"),
@@ -36,8 +36,11 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--smoke", action="store_true", help="shrink all sizes (< 2 minutes)")
         return p
 
-    for name in ("synthetic", "nulls"):
-        add(name).add_argument("--config", required=True)
+    for name in ("dictionary", "synthetic", "nulls"):
+        p = add(name)
+        p.add_argument("--config", required=True)
+        p.add_argument("--model", help="run only this model_id from the config's dictionaries")
+        p.add_argument("--out-dir", help="results root (default: results/)")
     for name in ("gen-data", "plugin"):
         p = add(name)
         p.add_argument("--config", required=True)
@@ -67,9 +70,18 @@ def _not_implemented(args: argparse.Namespace) -> int:
     return EXIT_NOT_IMPLEMENTED
 
 
+def _experiment(args: argparse.Namespace) -> int:
+    from lexdecomp.experiments import main_experiment
+
+    cfg = load_config(args.config)
+    if args.smoke:
+        cfg = apply_smoke(cfg)
+    return main_experiment(args.command, cfg, args.model, args.out_dir)
+
+
 HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     name: _not_implemented for name in COMMANDS
-}
+} | {name: _experiment for name in ("dictionary", "synthetic", "nulls")}
 
 
 def main(argv: list[str] | None = None) -> int:

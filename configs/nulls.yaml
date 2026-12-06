@@ -18,6 +18,7 @@ methods: [mp, omp]
 k_max: 64
 percentile_band: [5, 95]
 null_percentile_k: [1, 5, 10, 20]
+device: auto                  # batched float32 path; auto = mps if available
 smoke:
   dictionaries:
     - model_id: openai-community/gpt2
