@@ -1,0 +1,161 @@
+"""Neologism training: APO-up preference loss on one spliced input-embedding vector.
+
+For a pair (prompt x, chosen y_c, rejected y_r) and the trainable vector e in the
+placeholder slot, with log p(y|x) summed over the response tokens only:
+
+    h_c = log p_e(y_c|x) - log p_ref(y_c|x),   h_r = log p_e(y_r|x) - log p_ref(y_r|x)
+    L   = -log sigma(beta (h_c - h_r)) - log sigma(beta h_c)
+
+The reference is the frozen model with e = x_init, so p_ref is computed once and
+cached. At the first step e = x_init, so both arguments are 0 (T9). Every model
+weight stays frozen; only e receives gradients (T7).
+"""
+
+from __future__ import annotations
+
+import time
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from lexdecomp.models import splice_embeds
+
+
+def _as_vector(model, v) -> torch.Tensor:
+    p = next(model.parameters())
+    return torch.as_tensor(np.asarray(v) if not torch.is_tensor(v) else v).to(p.device, p.dtype)
+
+
+def response_logprobs(model, prompts, responses, vector, placeholder_id: int) -> torch.Tensor:
+    """Sum of log p(response token | prefix) over response positions, one value per row.
+
+    Sequences prompt + response are right-padded. The backbone runs on spliced input
+    embeddings; the output head is applied only at the positions that predict a
+    response token (position len(prompt) - 1 + j predicts response[j]).
+    """
+    dev = next(model.parameters()).device
+    seqs = [list(p) + list(r) for p, r in zip(prompts, responses, strict=True)]
+    width = max(len(s) for s in seqs)
+    ids = torch.zeros((len(seqs), width), dtype=torch.long)
+    mask = torch.zeros((len(seqs), width), dtype=torch.long)
+    rows, cols, targets = [], [], []
+    for i, (s, p, r) in enumerate(zip(seqs, prompts, responses, strict=True)):
+        ids[i, : len(s)] = torch.tensor(s)
+        mask[i, : len(s)] = 1
+        rows += [i] * len(r)
+        cols += [len(p) - 1 + j for j in range(len(r))]
+        targets += list(r)
+    ids, mask = ids.to(dev), mask.to(dev)
+    hidden = model.model(
+        inputs_embeds=splice_embeds(model, ids, vector, placeholder_id), attention_mask=mask
+    ).last_hidden_state
+    rows_t = torch.tensor(rows, device=dev)
+    h = hidden[rows_t, torch.tensor(cols, device=dev)]
+    logits = model.lm_head(h)
+    cap = getattr(model.config, "final_logit_softcapping", None)
+    if cap:
+        logits = torch.tanh(logits / cap) * cap
+    tok_logp = logits.log_softmax(-1).gather(1, torch.tensor(targets, device=dev)[:, None])[:, 0]
+    return torch.zeros(len(seqs), device=dev, dtype=tok_logp.dtype).index_add(0, rows_t, tok_logp)
+
+
+def apo_up(logp_c, logp_r, ref_c, ref_r, beta: float):
+    """Per-example APO-up loss, preference argument beta(h_c - h_r), anchor argument beta h_c."""
+    ref_c, ref_r = ref_c.to(logp_c), ref_r.to(logp_c)
+    h_c, h_r = logp_c - ref_c, logp_r - ref_r
+    pref, anchor = beta * (h_c - h_r), beta * h_c
+    return -F.logsigmoid(pref) - F.logsigmoid(anchor), pref, anchor
+
+
+def _pair_logprobs(model, pairs, vector, placeholder_id):
+    """log p(chosen) and log p(rejected) for a list of pairs, in one forward pass."""
+    prompts = [p["prompt"] for p in pairs] * 2
+    responses = [p["chosen"] for p in pairs] + [p["rejected"] for p in pairs]
+    lp = response_logprobs(model, prompts, responses, vector, placeholder_id)
+    return lp[: len(pairs)], lp[len(pairs) :]
+
+
+@torch.no_grad()
+def reference_logprobs(model, pairs, x_init, placeholder_id: int, batch_size: int) -> dict:
+    """Cached reference log-probs {"chosen": (n,), "rejected": (n,)} with e = x_init."""
+    x = _as_vector(model, x_init)
+    c, r = [], []
+    for s in range(0, len(pairs), batch_size):
+        lc, lr = _pair_logprobs(model, pairs[s : s + batch_size], x, placeholder_id)
+        c += lc.tolist()
+        r += lr.tolist()
+    return {"chosen": np.array(c), "rejected": np.array(r)}
+
+
+def _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta):
+    lc, lr = _pair_logprobs(model, [pairs[i] for i in idx], vec, placeholder_id)
+    rc = torch.tensor(ref["chosen"][idx], dtype=lc.dtype)
+    rr = torch.tensor(ref["rejected"][idx], dtype=lc.dtype)
+    return apo_up(lc, lr, rc, rr, beta)
+
+
+@torch.no_grad()
+def eval_loss(model, pairs, ref, vector, placeholder_id: int, beta: float, batch_size: int):
+    """Mean APO-up loss over pairs at a fixed vector."""
+    vec = _as_vector(model, vector)
+    total = 0.0
+    for s in range(0, len(pairs), batch_size):
+        idx = np.arange(s, min(s + batch_size, len(pairs)))
+        loss, _, _ = _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta)
+        total += loss.sum().item()
+    return total / len(pairs)
+
+
+def train_vector(
+    model,
+    pairs,
+    ref,
+    x_init,
+    placeholder_id: int,
+    lr: float,
+    beta: float,
+    batch_size: int,
+    epochs: int,
+    seed: int,
+    max_steps: int | None = None,
+    micro_batch: int | None = None,
+    log_every: int = 0,
+) -> dict:
+    """Adam (no weight decay) on the placeholder vector; pairs shuffled per epoch with seed.
+
+    Each step averages the loss over one batch; micro_batch splits a batch into chunks
+    whose gradients are summed, which gives the same step. Returns the final vector and
+    per-step loss, vector norm, and wall time.
+    """
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    vec = torch.nn.Parameter(_as_vector(model, x_init).clone())
+    opt = torch.optim.Adam([vec], lr=lr, weight_decay=0.0)
+    micro = micro_batch or batch_size
+    out = {"loss": [], "norm": [], "step_time": [], "first_step_pref_arg": None}
+    for _epoch in range(epochs):
+        perm = rng.permutation(len(pairs))
+        for s in range(0, len(perm), batch_size):
+            if max_steps is not None and len(out["loss"]) >= max_steps:
+                break
+            t0 = time.perf_counter()
+            batch = perm[s : s + batch_size]
+            opt.zero_grad()
+            step_loss, prefs = 0.0, []
+            for m in range(0, len(batch), micro):
+                idx = batch[m : m + micro]
+                loss, pref, _ = _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta)
+                (loss.sum() / len(batch)).backward()
+                step_loss += loss.sum().item() / len(batch)
+                prefs += pref.tolist()
+            opt.step()
+            if out["first_step_pref_arg"] is None:
+                out["first_step_pref_arg"] = prefs
+            out["loss"].append(step_loss)
+            out["norm"].append(vec.detach().norm().item())
+            out["step_time"].append(time.perf_counter() - t0)
+            if log_every and len(out["loss"]) % log_every == 0:
+                print(f"step {len(out['loss'])} loss {step_loss:.4f} norm {out['norm'][-1]:.3f}")
+    out["vector"] = vec.detach().cpu().numpy().copy()
+    return out
