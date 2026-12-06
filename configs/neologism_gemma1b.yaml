@@ -10,10 +10,18 @@ n_heldout_questions: 100
 samples_per_question: 1
 max_response_tokens: 200
 init: A                             # A = init token from concepts.yaml; B (mean embedding) is P1
-loss: likelihood                    # apo_up is P1
+loss:
+  name: apo_up                      # P0 primary for all concepts (decision 2026-12-05)
+  beta: 0.1
+  logprob_reduction: sum            # summed over response tokens only
+  reference_sign: subtract          # standard DPO; paper Eq. 2 adds it (see paper_notes.md)
+  reference_model: frozen_at_init   # frozen model with placeholder = x_init
+  cache_reference_logprobs: true
 norm_hinge:
+  enabled: false                    # dropped in P0 to match paper main recipe; P1 ablation
   coef: 0.1
-  target: 1.0                       # may switch to median token norm; see paper_notes.md
+  target: 1.0
+log_norm_every_step: true
 optimizer: adam                     # assumed
 weight_decay: 0.0                   # assumed
 batch_size: 8                       # assumed

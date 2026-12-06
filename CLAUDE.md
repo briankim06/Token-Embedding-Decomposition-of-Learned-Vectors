@@ -2,6 +2,8 @@
 
 Project spec: `prd.md` (git-ignored, local only). Paper checks: `docs/paper_notes.md`.
 Milestone reports: `docs/milestone_reports/M<n>.md`.
+`prd.md` stays git-ignored. Before any M3 run, commit `docs/design.md` (hypotheses, method,
+tests, paper-deviation table).
 
 Commands: `uv sync`, `uv run pytest`, `uv run ruff check .`, `uv run lexdecomp <cmd> --smoke`.
 

@@ -9,6 +9,9 @@ soft_k: [1, 2, 5, 10, 20, 50]
 word_plugin_top: [1, 3]
 random_token_k: [1, 5, 20]
 residual_only_k: [1, 5, 20]
+retention_denominators:
+  - neologism                       # primary: (s_k - s_default) / (s_neologism - s_default)
+  - teacher                         # paper-style: (s_k - s_default) / (s_teacher - s_default)
 bootstrap_resamples: 1000
 ci: 0.95
 smoke:

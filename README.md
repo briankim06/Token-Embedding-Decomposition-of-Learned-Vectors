@@ -5,6 +5,8 @@ short sum still do what the vector did? This repo tests that idea with matching 
 (MP/OMP) over token-embedding dictionaries, against null baselines, on neologism vectors
 trained on a frozen Gemma-3-1B-IT. **Status: M0 (scaffold). No results yet.**
 
+The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
+
 ## Setup
 
 ```bash
