@@ -1,0 +1,91 @@
+{
+  "atoms_with_neighbor_abs_cosine_above": {
+    "0.99": 0,
+    "0.999": 0
+  },
+  "atoms_with_neighbor_cosine_above": {
+    "0.99": 0,
+    "0.999": 0
+  },
+  "device": "mps",
+  "n_atoms": 49753,
+  "noiseless_misses_after_2m": {
+    "cells": [
+      {
+        "m": 1,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 2,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 3,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 5,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 10,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 20,
+        "method": "mp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 1,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 2,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 3,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 5,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 10,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      },
+      {
+        "m": 20,
+        "method": "omp",
+        "n_misses": 0,
+        "n_trials": 200
+      }
+    ],
+    "max_abs_cosine_to_picked": [],
+    "max_cosine_to_picked": [],
+    "n_misses": 0
+  }
+}
