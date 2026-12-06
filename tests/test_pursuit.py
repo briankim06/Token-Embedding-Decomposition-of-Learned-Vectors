@@ -141,3 +141,16 @@ def test_unknown_or_unimplemented_options_raise():
         decompose(x, atoms, method="bogus")
     with pytest.raises(NotImplementedError):  # non-negative variant is P1
         decompose(x, atoms, method="omp", signed=False)
+
+
+@pytest.mark.parametrize("method", ["mp", "omp"])
+def test_early_stop_is_relative_to_target_norm(method):
+    """The zero-residual test is ||r_k|| <= RTOL * ||x||, so it is scale-invariant."""
+    atoms = unit_atoms(200, 32, seed=15)
+    x = np.random.default_rng(16).standard_normal(32)
+    for scale in (1e-12, 1.0, 1e12):  # a dense target never stops early at any scale
+        assert len(decompose(scale * x, atoms, method=method, k_max=10).fve) == 10
+    exact = atoms[3] - 2 * atoms[9]
+    for scale in (1e-12, 1.0, 1e8):  # an exact 2-atom OMP fit stops at k=2 at any scale
+        dec = decompose(scale * exact, atoms, method="omp", k_max=10)
+        assert len(dec.fve) == 2

@@ -15,6 +15,10 @@ def test_pad_fve_extends_early_stopped_curve_with_last_value():
     assert metrics.pad_fve([], k_max=2).tolist() == [0.0, 0.0]
 
 
+def test_pad_fve_repeats_last_value_even_below_one():
+    assert metrics.pad_fve([0.2, 0.7], k_max=5).tolist() == [0.2, 0.7, 0.7, 0.7, 0.7]
+
+
 def test_k_at_tau_is_smallest_k_reaching_tau():
     fve = [0.3, 0.5, 0.79, 0.8, 0.95]
     assert metrics.k_at_tau(fve, 0.5) == 2
