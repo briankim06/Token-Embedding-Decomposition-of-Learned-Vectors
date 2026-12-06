@@ -224,3 +224,35 @@ def test_gemma_dictionaries_exclude_the_neologism_placeholder():
         for d in cfg["dictionaries"]:
             if "gemma" in d["model_id"]:
                 assert placeholder in d.get("exclude_tokens", [])
+
+
+# M2 review: byte-fallback tokens ---------------------------------------------------------
+
+
+class _ByteTokenizer(_StubTokenizer):
+    """Vocabulary with byte-fallback pieces, one of them also flagged special."""
+
+    vocab = ["<pad>", "<0x00>", "<0x0A>", "<0xFF>", "<0x1g>", "0x41", "<0x4142>", "a"]
+    all_special_ids = [0, 3]
+    added_tokens_decoder = {}
+
+
+def test_byte_fallback_tokens_get_their_own_reason_before_any_other():
+    reasons = dmod.special_token_ids(_ByteTokenizer(), n_rows=8)
+    assert reasons == {0: "special", 1: "byte_fallback", 2: "byte_fallback", 3: "byte_fallback"}
+
+
+def test_byte_fallback_dropped_before_norm_cut_and_centering():
+    E = embeddings(v=200)
+    drop = {i: "byte_fallback" for i in range(10)}
+    td = build_dictionary(E, drop_ids=drop, cfg=CFG)
+    np.testing.assert_allclose(td.mean, E[10:].mean(axis=0))
+    assert all(td.dropped[i] == "byte_fallback" for i in range(10))
+    assert td.stats["dropped_per_reason"]["byte_fallback"] == 10
+
+
+def test_dictionary_metrics_lists_every_reason_with_zero_counts():
+    td = build_dictionary(embeddings(), drop_ids={}, cfg=CFG)
+    reasons = dmod.dictionary_metrics(td)["dropped_per_reason"]
+    assert reasons["byte_fallback"] == 0 and reasons["special"] == 0
+    assert set(reasons) == set(dmod.DROP_REASONS)

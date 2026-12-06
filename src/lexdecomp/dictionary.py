@@ -4,8 +4,9 @@ Steps, in PRD order (each is a config flag saved with the dictionary):
 
 1. E (V x d): the input embeddings in the form the model consumes. The embedding
    module is called on every id, so internal scaling (Gemma's sqrt(d)) is included.
-2. Drop special, control, and unused tokens, embedding rows with no token, and any
-   explicitly excluded token (the neologism placeholder).
+2. Drop byte-fallback pieces (<0x00>..<0xFF>), special, control, and unused tokens,
+   embedding rows with no token, and any explicitly excluded token (the neologism
+   placeholder). See docs/design.md for the rule list.
 3. If ``center``: subtract mu, the mean of the remaining rows.
 4. Drop rows whose norm after centering is below the ``drop_norm_percentile``-th
    percentile.
@@ -31,8 +32,19 @@ import numpy as np
 from lexdecomp.runs import REPO_ROOT
 
 CACHE_DIR = REPO_ROOT / "cache" / "dictionaries"
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 _UNUSED = re.compile(r"^<unused\d+>$")
+_BYTE_FALLBACK = re.compile(r"^<0x[0-9A-Fa-f]{2}>$")  # SentencePiece byte pieces <0x00>..<0xFF>
+DROP_REASONS = (
+    "byte_fallback",
+    "special",
+    "added_special",
+    "unused",
+    "no_token",
+    "excluded",
+    "low_norm",
+    "not_word_start",
+)
 _WORD_START = (" ", "Ġ", "▁")
 
 
@@ -121,7 +133,7 @@ def dictionary_metrics(td: TokenDictionary) -> dict[str, Any]:
         "tokenizer_size": st.get("tokenizer_size"),
         "dimension": int(td.atoms.shape[1]),
         "tied_embeddings": st.get("tied_embeddings"),
-        "dropped_per_reason": st["dropped_per_reason"],
+        "dropped_per_reason": {r: st["dropped_per_reason"].get(r, 0) for r in DROP_REASONS},
         "norm_cutoff": st["norm_cutoff"],
         "n_atoms": int(len(td.token_ids)),
         "mean_norm": float(np.linalg.norm(td.mean)),
@@ -153,17 +165,21 @@ def resolve_tokens(token_strings, tokens: np.ndarray) -> list[int]:
 
 
 def special_token_ids(tokenizer, n_rows: int) -> dict[int, str]:
-    """Ids to drop, mapped to a reason (each id once, first reason wins):
-    special (tokenizer.all_special_ids), added_special (added tokens flagged special),
-    unused (tokens named <unusedN>), no_token (embedding rows past the tokenizer)."""
+    """Ids to drop, mapped to a reason (each id once, first reason wins, in this order):
+    byte_fallback (byte pieces <0x00>..<0xFF>), special (tokenizer.all_special_ids),
+    added_special (added tokens flagged special), unused (tokens named <unusedN>),
+    no_token (embedding rows past the tokenizer)."""
     n_tok = min(len(tokenizer), n_rows)
-    reasons: dict[int, str] = {}
+    toks = tokenizer.convert_ids_to_tokens(list(range(n_tok)))
+    reasons: dict[int, str] = {
+        i: "byte_fallback" for i, s in enumerate(toks) if s is not None and _BYTE_FALLBACK.match(s)
+    }
     for i in tokenizer.all_special_ids:
         reasons.setdefault(int(i), "special")
     for i, tok in tokenizer.added_tokens_decoder.items():
         if tok.special:
             reasons.setdefault(int(i), "added_special")
-    for i, s in enumerate(tokenizer.convert_ids_to_tokens(list(range(n_tok)))):
+    for i, s in enumerate(toks):
         if s is not None and _UNUSED.match(s):
             reasons.setdefault(i, "unused")
     for i in range(n_tok, n_rows):
