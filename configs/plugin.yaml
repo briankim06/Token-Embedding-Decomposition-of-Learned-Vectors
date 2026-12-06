@@ -1,0 +1,19 @@
+# Plug-in behavioral evaluation (RQ3). Values fixed by the PRD.
+experiment: plugin
+neologism_config: configs/neologism_gemma1b.yaml
+seed: 0
+n_heldout_questions: 100
+decoding: greedy
+method: omp
+soft_k: [1, 2, 5, 10, 20, 50]
+word_plugin_top: [1, 3]
+random_token_k: [1, 5, 20]
+residual_only_k: [1, 5, 20]
+bootstrap_resamples: 1000
+ci: 0.95
+smoke:
+  n_heldout_questions: 4
+  soft_k: [1, 5]
+  random_token_k: [1]
+  residual_only_k: [1]
+  bootstrap_resamples: 50

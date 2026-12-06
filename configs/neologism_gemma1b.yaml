@@ -1,0 +1,30 @@
+# Neologism training on Gemma-3-1B-IT (P0). Hyperparameters marked "assumed"
+# are PRD defaults; see docs/paper_notes.md for what the paper specifies.
+experiment: neologism
+model_id: google/gemma-3-1b-it
+revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752
+concepts_file: configs/concepts.yaml
+question_source: GAIR/lima          # fallback recorded in results if gated access fails
+n_train_questions: 500
+n_heldout_questions: 100
+samples_per_question: 1
+max_response_tokens: 200
+init: A                             # A = init token from concepts.yaml; B (mean embedding) is P1
+loss: likelihood                    # apo_up is P1
+norm_hinge:
+  coef: 0.1
+  target: 1.0                       # may switch to median token norm; see paper_notes.md
+optimizer: adam                     # assumed
+weight_decay: 0.0                   # assumed
+batch_size: 8                       # assumed
+epochs: 2                           # assumed
+lr_grid: [1.0e-3, 3.0e-3, 1.0e-2]   # assumed; picked by held-out loss on seed 0
+dtype: float32
+seeds: [0, 1, 2]
+smoke:
+  n_train_questions: 8
+  n_heldout_questions: 4
+  max_response_tokens: 16
+  epochs: 1
+  lr_grid: [1.0e-3]
+  seeds: [0]

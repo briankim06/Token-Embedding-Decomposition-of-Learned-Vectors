@@ -1,0 +1,14 @@
+prd.md
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+# results: keep only metrics JSON and figures
+results/**
+!results/**/
+!results/**/metrics.json
+!results/**/*.pdf
+!results/**/*.png
+!results/.gitkeep
+cache/

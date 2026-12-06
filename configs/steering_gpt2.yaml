@@ -1,0 +1,20 @@
+# Steering-vector experiment (P1, M6). Values fixed by the PRD.
+experiment: steering
+model_id: openai-community/gpt2
+revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+dataset: stanfordnlp/sst2
+seed: 0
+layers: [4, 6, 8]
+n_positive: 200
+n_negative: 200
+n_neutral_prompts: 50
+n_positive_words: 20
+n_negative_words: 20
+alpha_grid: [1, 2, 4, 8]
+min_logit_shift: 2.0
+dictionaries: [input_embeddings, layer_matched]
+smoke:
+  layers: [6]
+  n_positive: 8
+  n_negative: 8
+  n_neutral_prompts: 4

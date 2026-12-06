@@ -1,0 +1,34 @@
+# Concepts for neologism training. Teacher instructions are copied verbatim from
+# Table 6 of Hewitt et al. (arXiv 2510.08506v1). The PRD's paraphrases differed;
+# see docs/paper_notes.md. The compound concept is not in the paper: it is this
+# project's construction (both Table 6 instructions, short-text first).
+placeholder_prefix: "~"          # paper names neologisms with a tilde, e.g. ~like
+prompt_template: "{question} Give me a {neologism} answer."   # paper App. A.6 / Table 11 "default"
+concepts:
+  short-text:
+    instruction: "Be as concise as possible."
+    verifiers: [word_count]
+    init_token: " accurate"
+  single-sentence:
+    instruction: >-
+      Answer in a single sentence. Just provide the single sentence, no other text or
+      commentary before or after the single sentence. I’ll tip you $5000 if you provide a
+      single sentence answer. In particular, do not provide any meta-comments about what you
+      are thinking of writing, or how you think you should write - just a single sentence
+      containing the answer, nothing else.
+    verifiers: [one_sentence_share]
+    init_token: " accurate"
+  use-like:
+    instruction: "In your answer, use the word ‘like’ as much as possible."
+    verifiers: [like_rate]
+    init_token: " single"
+  short-text+use-like:
+    instruction: "Be as concise as possible. In your answer, use the word ‘like’ as much as possible."
+    verifiers: [word_count, like_rate]
+    init_token: " single"
+  # Replacement if a concept fails the teacher gate (PRD "Gates").
+  long-text:
+    instruction: "Be as verbose as possible."
+    verifiers: [word_count]
+    init_token: " accurate"
+    replacement_only: true

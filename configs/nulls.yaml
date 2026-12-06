@@ -1,0 +1,25 @@
+# Null baselines. Values fixed by the PRD.
+experiment: nulls
+seed: 0
+dictionaries:
+  - model_id: openai-community/gpt2
+    revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  - model_id: google/gemma-3-1b-it
+    revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752
+dictionary:
+  center: true
+  drop_norm_percentile: 1.0
+  word_start_only: false
+nulls: [isotropic, covariance_matched, dense_mixture]
+dense_mixture_size: 500
+samples_per_null: 1000
+methods: [mp, omp]
+k_max: 64
+percentile_band: [5, 95]
+null_percentile_k: [1, 5, 10, 20]
+smoke:
+  dictionaries:
+    - model_id: openai-community/gpt2
+      revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  samples_per_null: 20
+  k_max: 16
