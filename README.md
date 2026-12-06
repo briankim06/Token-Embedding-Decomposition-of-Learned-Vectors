@@ -3,7 +3,7 @@
 Can a learned vector be written as a weighted sum of a few token embeddings, and does that
 short sum still do what the vector did? This repo tests that idea with matching pursuit
 (MP/OMP) over token-embedding dictionaries, against null baselines, on neologism vectors
-trained on a frozen Gemma-3-1B-IT. **Status: M2 (baselines: dictionaries, synthetic recovery, null bands).**
+trained on a frozen Gemma-3-1B-IT. **Status: M2 done (baselines). Next: the MVP — use-like, seed 0 (see `docs/design.md`).**
 
 The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
 
