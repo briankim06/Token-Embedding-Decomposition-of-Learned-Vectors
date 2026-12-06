@@ -1,0 +1,55 @@
+{
+  "chosen_lr": 0.01,
+  "concept": "use-like",
+  "cos_final_init": 0.9722440175102103,
+  "delta_norm_over_init_norm": 0.23977291771516746,
+  "device": "mps",
+  "final_norm": 34.77197023448876,
+  "init_norm": 33.93448355539355,
+  "lr_sweep": [
+    {
+      "first_step_pref_arg_max_abs": 8.621215965831652e-05,
+      "heldout_loss": 0.9350947469904802,
+      "lr": 0.001,
+      "n_steps": 86,
+      "norm_last": 33.92780303955078,
+      "sec_per_step": 4.260282842626831,
+      "train_loss_first": 1.3862740397453308,
+      "train_loss_last": 0.9625775814056396
+    },
+    {
+      "first_step_pref_arg_max_abs": 7.553101022494957e-05,
+      "heldout_loss": 0.6299435418585072,
+      "lr": 0.003,
+      "n_steps": 86,
+      "norm_last": 34.03964614868164,
+      "sec_per_step": 5.189697101256718,
+      "train_loss_first": 1.3862795233726501,
+      "train_loss_last": 0.7850896120071411
+    },
+    {
+      "first_step_pref_arg_max_abs": 7.324219041038305e-05,
+      "heldout_loss": 0.13974834998425914,
+      "lr": 0.01,
+      "n_steps": 86,
+      "norm_last": 34.771968841552734,
+      "sec_per_step": 5.415526899245167,
+      "train_loss_first": 1.3862769305706024,
+      "train_loss_last": 0.10552266240119934
+    }
+  ],
+  "n_heldout_pairs": 69,
+  "n_train_pairs": 338,
+  "seed": 0,
+  "training_gate": {
+    "like_rate": {
+      "closure": 0.22298072933728091,
+      "default": 0.1721635378444651,
+      "min_closure": 0.5,
+      "neologism": 0.40446270718002014,
+      "passed": false,
+      "teacher": 1.213953875628225
+    }
+  },
+  "training_gate_passed": false
+}
