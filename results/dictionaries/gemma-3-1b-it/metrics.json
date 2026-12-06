@@ -1,0 +1,22 @@
+{
+  "config": {
+    "center": true,
+    "drop_norm_percentile": 1.0,
+    "word_start_only": false
+  },
+  "dimension": 1152,
+  "dropped_per_reason": {
+    "added_special": 2,
+    "low_norm": 2559,
+    "special": 7,
+    "unused": 6242
+  },
+  "mean_norm": 9.416289728956444,
+  "model_id": "google/gemma-3-1b-it",
+  "n_atoms": 253334,
+  "norm_cutoff": 28.325975126212015,
+  "revision": "dcc83ea841ab6100d6b47a070329e1ba4cf78752",
+  "tied_embeddings": true,
+  "tokenizer_size": 262145,
+  "vocab_rows": 262144
+}

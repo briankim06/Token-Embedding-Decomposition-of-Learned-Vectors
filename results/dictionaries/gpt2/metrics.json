@@ -1,0 +1,20 @@
+{
+  "config": {
+    "center": true,
+    "drop_norm_percentile": 1.0,
+    "word_start_only": false
+  },
+  "dimension": 768,
+  "dropped_per_reason": {
+    "low_norm": 503,
+    "special": 1
+  },
+  "mean_norm": 2.0521479822214,
+  "model_id": "openai-community/gpt2",
+  "n_atoms": 49753,
+  "norm_cutoff": 2.5406330376742687,
+  "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+  "tied_embeddings": true,
+  "tokenizer_size": 50257,
+  "vocab_rows": 50257
+}
