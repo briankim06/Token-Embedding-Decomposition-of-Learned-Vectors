@@ -3,7 +3,7 @@
 Can a learned vector be written as a weighted sum of a few token embeddings, and does that
 short sum still do what the vector did? This repo tests that idea with matching pursuit
 (MP/OMP) over token-embedding dictionaries, against null baselines, on neologism vectors
-trained on a frozen Gemma-3-1B-IT. **Status: M1 (decomposition core: dictionary, MP/OMP, metrics). No results yet.**
+trained on a frozen Gemma-3-1B-IT. **Status: M2 in progress (GPT-2 baselines done; Gemma baselines pending review).**
 
 The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
 
@@ -30,7 +30,7 @@ uv run lexdecomp plugin    --config configs/plugin.yaml --concept short-text
 uv run lexdecomp figures
 ```
 
-Every command accepts `--smoke`. In M0 every command is a stub that exits with code 3.
+Every command accepts `--smoke`. `dictionary`, `synthetic`, and `nulls` are implemented (`uv run lexdecomp dictionary --config configs/synthetic.yaml` writes `results/dictionaries/`); the rest are stubs that exit with code 3.
 
 ## Known limitations
 
