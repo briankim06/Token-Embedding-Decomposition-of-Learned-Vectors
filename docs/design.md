@@ -422,3 +422,34 @@ Made after step 1 was reported (use-like passed the teacher gate with the 4B tea
 - use-like with the 4B teacher passed the teacher gate (teacher mean 3.4765 "like" per 100 words, default 0.1722) and **failed the training gate**: closure 0.099 against a threshold of 0.5 (`results/neologism/use-like-gemma-3-1b-it-teacher-gemma-3-4b-it-seed0/metrics.json`).
 - short-text failed the teacher gate with the 4B teacher (teacher mean 94.06 words, default 133.34) and was not trained.
 - By decision 19, **M3 ends with a negative result**, with no further protocol changes for the form version. The numbers are in `docs/milestone_reports/M3.md`.
+
+### Exploratory analyses after the M3 outcome (2026-12-07)
+
+Decided by Brian after the M3 outcome was reported. Everything in this subsection is **exploratory**: it was chosen after the gate results were known, it changes no gate result, and it is outside RQ2 to RQ4. Numbering continues from the Amendment 2 decisions.
+
+22. **M4's plug-in evaluation is skipped.** The one-page writeup covers M1 to M3 and the negative result.
+23. **Exploratory decomposition of both failed use-like vectors** (the v1 vector and the 4B-teacher vector): the deltas are decomposed with OMP, and the top-10 tokens and the FVE against the null band are reported. The results are labelled exploratory and failed-gate.
+24. **One exploratory diagnostic on the v2 vector** (the 4B-teacher vector), with no retraining:
+    - **a.** On held-out pairs, split the change in the loss margin into the part from the chosen response and the part from the rejected response.
+    - **b.** The mean probability assigned to "like" at the positions where the teacher wrote it, with the init vector and with the trained vector.
+    - **c.** The like-rate of 100 held-out responses sampled at temperature 1, with the trained vector and with the default prompt.
+    - The results are saved under `results/` and labelled exploratory.
+
+**Implementation reading.** These details were fixed before any of the analyses ran.
+
+- **Decomposition:**
+  - The target is the delta, x_trained − x_init. The method is OMP in float64 with k_max = 64 (§3.3).
+  - The dictionary is the Gemma dictionary of §3.2 with the settings of `configs/nulls.yaml`. It must have the same number of atoms as the null run.
+  - The top-10 are the first ten selected tokens, with the weights of the refit at k = 10 (§7 decision 1).
+  - The null band is the covariance-matched null's median and 5th to 95th percentile per k, read from `results/nulls/gemma-3-1b-it/metrics.json`. The other two null bands are saved next to it.
+  - No null percentile (§3.4) is computed: the raw null curves are not on this machine, and only the band was asked for.
+- **Diagnostic a:**
+  - The pairs are the 98 held-out pairs that pass the data filter, the ones the held-out loss uses.
+  - With h = log p_trained − log p_init summed over the response tokens, the margin change is h_c − h_r. The chosen part is h_c and the rejected part is −h_r. Both are 0 at the init vector by definition.
+- **Diagnostic b:**
+  - The positions are every whole-word, case-insensitive "like" in the 100 held-out teacher responses (the verifier's rule), each located at the response token where the match starts.
+  - The probability is the model's probability of the teacher's token at that position, given the neologism prompt and the teacher's own preceding tokens. The summed probability of all spellings of "like" as a single token is saved next to it.
+- **Diagnostic c:**
+  - One sample per held-out question, with the 200-token cap, at temperature 1 with no top-k or top-p truncation, and seed 0 for each condition.
+  - "Trained vector" is the neologism directive with the trained vector in the slot. "Default prompt" is the question alone.
+  - The gate's numbers stay the greedy ones.
