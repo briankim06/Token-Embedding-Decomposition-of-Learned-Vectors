@@ -6,6 +6,8 @@ Status: **MVP scope, reviewed 2026-12-06.** This document is committed before an
 - Amendment 1 changes the optimization rule for the short-text run and later runs.
 - Amendment 2 changes the teacher that writes the chosen responses.
 
+**Outcome (2026-12-07):** M3 ended with a negative result, because no concept passed its gates. The plug-in evaluation, the writeup and the figures were not produced. §8 records the outcome, the exploratory analyses that followed, and the closing decision; §4 has the final test status.
+
 Scope, in build order:
 1. **MVP** (this version, shipped first): one concept (use-like), one seed (0), and the minimum controls, on the Gemma-3-1B-IT dictionary.
 2. **Full P0**, which resumes after the MVP: four concepts, three seeds, and all controls. Its parts are marked **(full P0)** below.
@@ -226,8 +228,10 @@ All conditions use the same 100 held-out questions, greedy decoding, and the 200
   4. what failed
   5. questions for the lab
 
-  Claude Code fills numbers and figure references from `results/`; Brian writes the prose of parts 3 to 5.
+  Numbers and figure references come from `results/`.
 - **Repo:** a public repo with the README and this document.
+
+**None of the outputs in this subsection was produced.** No vector passed its gates, so the plug-in evaluation was skipped, and the writeup and the figures were then skipped as well (§8, decisions 22 and 25). The README has a short results section with the measured numbers instead.
 
 ### 3.9 Results contract and reproducibility
 
@@ -248,20 +252,25 @@ A milestone is done only when its tests pass under `uv run pytest`. T1–T13 are
 | T3 | OMP orthogonality | After every step, \|⟨r, d_s⟩\| < 1e-8 for all selected s | M1 | passing |
 | T4 | Monotone FVE | FVE never decreases, MP and OMP, 100 targets | M1 | passing |
 | T5 | Sparse recovery | OMP recovers all 3 atoms within 3 picks in ≥ 95% of 200 trials (2,000 atoms, 512-d) | M1 | passing |
-| T6 | Splice equivalence | Spliced embeddings holding the placeholder's own row match token-id input; max logit diff < 1e-3 | M3 | not written |
-| T7 | Frozen weights | After 5 steps, a parameter checksum is unchanged; only the vector differs | M3 | not written |
-| T8 | Placeholder | The placeholder maps to one id and appears exactly once per templated prompt | M3 | not written |
-| T9 | Loss inputs | Response log-probs equal a hand-computed sum over response positions only, and the preference term's argument is 0 for every example at the first step | M3 | not written |
-| T10 | Verifiers | Hand-written cases: word count; a sentence count not split by "e.g." or decimals; whole-word case-insensitive "like" rate | M3 | not written |
+| T6 | Splice equivalence | Spliced embeddings holding the placeholder's own row match token-id input; max logit diff < 1e-3 | M3 | passing |
+| T7 | Frozen weights | After 5 steps, a parameter checksum is unchanged; only the vector differs | M3 | passing |
+| T8 | Placeholder | The placeholder maps to one id and appears exactly once per templated prompt | M3 | passing |
+| T9 | Loss inputs | Response log-probs equal a hand-computed sum over response positions only, and the preference term's argument is 0 for every example at the first step | M3 | passing |
+| T10 | Verifiers | Hand-written cases: word count; a sentence count not split by "e.g." or decimals; whole-word case-insensitive "like" rate | M3 | passing |
 | T11 | Float paths agree | float64 and float32 batched paths pick the same first token and agree on FVE(10) within 1e-3 on 20 vectors | M1 | passing |
 | T12 | Determinism | Two `--smoke` synthetic runs with one seed give identical `metrics.json` | M2 | passing |
-| T13 | Plug-in identity | x_init + full delta reproduces the neologism's generations exactly on 5 prompts | M4 | not written |
-| T14 | Smoke | Every CLI command exits 0 with `--smoke` | M5 | not written |
+| T13 | Plug-in identity | x_init + full delta reproduces the neologism's generations exactly on 5 prompts | M4 | not written: the plug-in evaluation was skipped |
+| T14 | Smoke | Every CLI command exits 0 with `--smoke` | M5 | not met: `plugin` and `figures` are stubs that exit with code 3 |
 
-T1–T14 apply to the MVP. The MVP reuses milestones M3–M5:
-- **M3:** use-like training on seed 0, with T6–T10.
-- **M4:** decomposition and the MVP plug-in conditions, with T13.
-- **M5:** the one-page writeup, with T14.
+Status as of 2026-12-07, with 209 tests passing under `uv run pytest`:
+- **T1 to T12** pass. T6 and T9 run on both a tiny random Gemma-3 model and the real Gemma-3-1B-IT. T7 and the zero-argument part of T9 run on the tiny model. T10 is `tests/test_verifiers.py`.
+- **T13** was not written, because no vector passed its gates and the plug-in evaluation was skipped (§8).
+- **T14** is not met. The commands from `dictionary` to `train` each have a `--smoke` test that exits 0. `diagnose` is tested on a smoke run, and `decompose` on a small synthetic dictionary. `plugin` and `figures` were never implemented.
+
+T1–T14 were planned for the MVP, which reuses milestones M3–M5:
+- **M3:** use-like training on seed 0, with T6–T10. Done; it ended with a negative result (§8).
+- **M4:** decomposition and the MVP plug-in conditions, with T13. The decomposition ran as an exploratory analysis; the plug-in conditions were skipped.
+- **M5:** the one-page writeup, with T14. Skipped; the README carries a short results section instead.
 
 The full P0 later extends the same modules. The experiment gate (§3.5) is checked in M2 and has passed.
 
@@ -309,7 +318,7 @@ Paper: Hewitt et al., arXiv 2510.08506 v1. Each row is checked against the paper
 
 ## 7. Decisions recorded in review (2026-12-06)
 
-Choices the spec left open, approved by Brian:
+Choices the spec left open, approved in review:
 1. **k-term reconstruction:** decompose with k_max = k (the OMP refit at step k), not a prefix of the k_max = 64 run (§3.3).
 2. **Question split:** 100 held-out questions from LIMA `test.jsonl` and 500 training questions from `train.jsonl` (first user turn), both drawn with seed 0 (§3.6).
 3. **Prompting and decoding:** teacher prompt `{question} {instruction}`; greedy decoding, capped at 200 tokens, for chosen and rejected responses (§3.6).
@@ -331,7 +340,7 @@ MVP decisions:
 
 ### Amendment 1 (2026-12-06): learning-rate grid extension and early stopping
 
-- **When:** after the use-like seed-0 run and before any short-text run. Decided by Brian.
+- **When:** after the use-like seed-0 run and before any short-text run.
 - **What was known:** the use-like results in `results/neologism/use-like-gemma-3-1b-it-seed0/metrics.json`. use-like passed the teacher gate and failed the training gate, with closure 0.223 against a threshold of 0.5.
 - **Reason:** the best learning rate was at the edge of the grid, and the loss was still falling at epoch 2.
   - Held-out loss was 0.935, 0.630 and 0.140 at 1e-3, 3e-3 and 1e-2, so the selected rate was the largest in the grid.
@@ -370,7 +379,7 @@ Numbering continues from §7.
 
 ### Amendment 2 (2026-12-06): chosen responses from a Gemma-3-4B-IT teacher
 
-- **When:** after both v1 runs and before any new data is generated. "v1" means the use-like and short-text runs in which the 1B model was its own teacher. Decided by Brian.
+- **When:** after both v1 runs and before any new data is generated. "v1" means the use-like and short-text runs in which the 1B model was its own teacher.
 - **What was known:** the v1 results in `docs/milestone_reports/M3.md`. use-like passed the teacher gate and failed the training gate. short-text failed the teacher gate and was not trained.
 - **Reason:** the teacher-gate evidence from both v1 runs. The 1B model follows the Table 6 instructions only weakly when it is its own teacher.
   - **use-like** (`results/gen-data/use-like-gemma-3-1b-it/metrics.json`): the held-out teacher mean is 1.214 "like" per 100 words against a default mean of 0.172. The gate passed on the ratio (7.05), but the gain is about one "like" per 100 words, and 28 of 100 held-out teacher responses contain no "like".
@@ -409,7 +418,7 @@ Made after step 1 was reported (use-like passed the teacher gate with the 4B tea
 18. **The 4-hour rule is waived for this run.** All 500 training questions are kept regardless of the time check, because Amendment 2 fixes the data size. The measured projection is recorded.
 19. **No fallback is left.** If use-like fails its training gate, M3 ends with a negative result and no further protocol changes for the form version.
 20. **Short-text and the cap:** short-text's teacher-gate ratio is compressed by the 200-token cap for both teachers. The report notes this. The cap is not changed.
-21. **Technical restart of the use-like training run** (2026-12-06, decided by Brian). The first attempt with the 4B teacher's data stalled and was stopped before any training gate was computed.
+21. **Technical restart of the use-like training run** (2026-12-06). The first attempt with the 4B teacher's data stalled and was stopped before any training gate was computed.
     - **What happened:** the training process held 39 GB of GPU memory on the 48 GB laptop (41 GB footprint), the system went into heavy swapping, and no step completed for over five minutes. The laptop had also gone to sleep several times during the run.
     - **What had been seen:** the held-out loss after each epoch for learning rate 1e-3 (all 8 epochs) and for 3e-3 (5 epochs). The M3 report lists them. No neologism response had been generated and no gate value existed.
     - **Decision:** stop the attempt and restart the same run from scratch. The config, seed, data, and Amendment 1 rule are identical. The restart is the one training run for use-like.
@@ -425,7 +434,7 @@ Made after step 1 was reported (use-like passed the teacher gate with the 4B tea
 
 ### Exploratory analyses after the M3 outcome (2026-12-07)
 
-Decided by Brian after the M3 outcome was reported. Everything in this subsection is **exploratory**: it was chosen after the gate results were known, it changes no gate result, and it is outside RQ2 to RQ4. Numbering continues from the Amendment 2 decisions.
+Decided after the M3 outcome was reported. Everything in this subsection is **exploratory**: it was chosen after the gate results were known, it changes no gate result, and it is outside RQ2 to RQ4. Numbering continues from the Amendment 2 decisions.
 
 22. **M4's plug-in evaluation is skipped.** The one-page writeup covers M1 to M3 and the negative result.
 23. **Exploratory decomposition of both failed use-like vectors** (the v1 vector and the 4B-teacher vector): the deltas are decomposed with OMP, and the top-10 tokens and the FVE against the null band are reported. The results are labelled exploratory and failed-gate.
@@ -453,3 +462,7 @@ Decided by Brian after the M3 outcome was reported. Everything in this subsectio
   - One sample per held-out question, with the 200-token cap, at temperature 1 with no top-k or top-p truncation, and seed 0 for each condition.
   - "Trained vector" is the neologism directive with the trained vector in the slot. "Default prompt" is the question alone.
   - The gate's numbers stay the greedy ones.
+
+### Closing decision (2026-12-07)
+
+25. **The writeup and the figures are skipped.** `docs/writeup.md` and the M5 figures are not produced. This replaces the writeup named in decision 22. The README has a short results section instead, with measured numbers from `results/` only: synthetic recovery, the null bands, the gate outcomes, and the exploratory decomposition and diagnostic, marked exploratory.
