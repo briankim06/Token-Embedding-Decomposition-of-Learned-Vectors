@@ -2,9 +2,93 @@
 
 import json
 
+import pytest
+import yaml
+
 from lexdecomp import cli
+from lexdecomp.neologism import pipeline
 
 CFG = "configs/neologism_gemma1b.yaml"
+
+
+def test_slug_keeps_v1_names_and_adds_the_teacher():
+    """Amendment 2: runs with a teacher block get their own directories; v1 names stay."""
+    cfg = {"model_id": "google/gemma-3-1b-it"}
+    assert pipeline._slug(cfg, "use-like") == "use-like-gemma-3-1b-it"
+    assert pipeline._slug(cfg, "use-like", 0) == "use-like-gemma-3-1b-it-seed0"
+    assert pipeline._slug({**cfg, "teacher": None}, "use-like") == "use-like-gemma-3-1b-it"
+    t = {**cfg, "teacher": {"model_id": "google/gemma-3-4b-it"}}
+    assert pipeline._slug(t, "use-like") == "use-like-gemma-3-1b-it-teacher-gemma-3-4b-it"
+    assert (
+        pipeline._slug({**t, "is_smoke": True}, "short-text", 0)
+        == "short-text-gemma-3-1b-it-teacher-gemma-3-4b-it-seed0-smoke"
+    )
+
+
+def test_teacher_tokenizer_must_share_the_student_vocabulary():
+    class Tok:
+        def __init__(self, vocab):
+            self.vocab = vocab
+
+        def get_vocab(self):
+            return self.vocab
+
+    pipeline._check_same_vocab(Tok({"a": 0, "b": 1}), Tok({"b": 1, "a": 0}))
+    with pytest.raises(ValueError):
+        pipeline._check_same_vocab(Tok({"a": 0, "b": 1}), Tok({"a": 0, "c": 1}))
+    with pytest.raises(ValueError):
+        pipeline._check_same_vocab(Tok({"a": 0, "b": 1}), Tok({"a": 1, "b": 0}))
+
+
+def test_the_config_names_the_amendment_2_teacher():
+    cfg = yaml.safe_load(open(CFG))
+    assert cfg["teacher"]["model_id"] == "google/gemma-3-4b-it"
+    assert len(cfg["teacher"]["revision"]) == 40 and cfg["teacher"]["dtype"] == "float32"
+    assert cfg["model_id"] == "google/gemma-3-1b-it"  # the student is unchanged
+    assert cfg["smoke"]["teacher"] is None  # smoke runs never load the 4B model
+
+
+def test_teacher_gate_smoke_touches_heldout_questions_only(tmp_path, gemma_model):
+    """Amendment 2 step 1: the teacher gate alone, with no training data generated."""
+    common = ["--config", CFG, "--concept", "use-like", "--smoke", "--out-dir", str(tmp_path)]
+    assert cli.main(["teacher-gate", *common]) == 0
+    run = tmp_path / "teacher-gate/use-like-gemma-3-1b-it-smoke"
+    m = json.loads((run / "metrics.json").read_text())
+    assert m["heldout"]["n_questions"] == 4 and "train" not in m
+    assert "like_rate" in m["teacher_gate"] and isinstance(m["teacher_gate_passed"], bool)
+    assert m["teacher_model_id"] == "google/gemma-3-1b-it"  # smoke: the student teaches itself
+    assert len((run / "heldout.jsonl").read_text().splitlines()) == 4
+    assert not (run / "train.jsonl").exists()
+    assert [p.name for p in tmp_path.iterdir()] == ["teacher-gate"]
+
+
+def test_teacher_block_runs_go_to_their_own_directories(tmp_path, gemma_model):
+    """The teacher path, with the 1B model standing in for the 4B teacher."""
+    cfg = yaml.safe_load(open(CFG))
+    cfg["teacher"] = {k: cfg[k] for k in ("model_id", "revision", "dtype")}
+    del cfg["smoke"]["teacher"]  # keep the teacher block in the smoke run
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    out = tmp_path / "out"
+    common = ["--config", str(path), "--concept", "short-text", "--smoke", "--out-dir", str(out)]
+    slug = "short-text-gemma-3-1b-it-teacher-gemma-3-1b-it-smoke"
+
+    assert cli.main(["teacher-gate", *common]) == 0
+    gate = json.loads((out / "teacher-gate" / slug / "metrics.json").read_text())
+    assert gate["teacher_model_id"] == cfg["model_id"]
+    assert gate["teacher_revision"] == cfg["revision"]
+
+    # gen-data reuses the cached held-out teacher responses, so its gate is the same.
+    assert cli.main(["gen-data", *common]) == 0
+    gen = json.loads((out / "gen-data" / slug / "metrics.json").read_text())
+    assert gen["teacher_gate"] == gate["teacher_gate"] and gen["heldout"] == gate["heldout"]
+    assert gen["teacher_model_id"] == cfg["model_id"]
+    rows = [(out / d / slug / "heldout.jsonl").read_text() for d in ("teacher-gate", "gen-data")]
+    assert rows[0] == rows[1]
+
+    assert cli.main(["timecheck", *common]) == 0
+    tc = json.loads((out / "timecheck" / slug / "metrics.json").read_text())
+    assert tc["sec_per_teacher_generation"] > 0 and tc["teacher_model_id"] == cfg["model_id"]
 
 
 def test_m3_commands_smoke(tmp_path, gemma_model):

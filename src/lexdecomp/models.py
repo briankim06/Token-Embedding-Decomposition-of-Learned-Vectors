@@ -51,7 +51,7 @@ def directive_text(template: str, question: str, neologism: str) -> str:
     """Fill ``template`` with the question and the placeholder token.
 
     The space before ``{neologism}`` is removed, so the placeholder takes the slot of a
-    space-prefixed word token (review decision 2026-12-07): with " single" in the slot
+    space-prefixed word token (review decision 2026-12-06): with " single" in the slot
     the tokens equal those of "... Give me a single answer.".
     """
     if neologism in question:
@@ -103,13 +103,21 @@ def generate(
     vector=None,
     placeholder_id: int | None = None,
     pad_id: int = 0,
+    from_token_ids: bool = False,
 ) -> list[list[int]]:
     """Greedy responses (token ids) for each prompt, in input order.
 
     Prompts are left-padded and batched in order of length. Each response is cut after
     its first stop token; the stop token is kept. With ``vector``, every placeholder
     position holds the vector instead of the placeholder's own embedding.
+
+    By default the model runs on input embeddings (the splicing path). With
+    ``from_token_ids`` it runs on the token ids themselves, which needs no splicing and
+    cannot take a vector. A separate teacher uses that path (design.md Amendment 2): the
+    multimodal Gemma-3-4B class does not generate from input embeddings.
     """
+    if from_token_ids and vector is not None:
+        raise ValueError("from_token_ids cannot be combined with a spliced vector")
     dev = _device(model)
     stops = stop_ids(model)
     if vector is not None:
@@ -125,8 +133,12 @@ def generate(
             ids[r, width - len(prompts[i]) :] = torch.tensor(prompts[i])
             mask[r, width - len(prompts[i]) :] = 1
         ids, mask = ids.to(dev), mask.to(dev)
+        if from_token_ids:
+            inputs = {"input_ids": ids}
+        else:
+            inputs = {"inputs_embeds": splice_embeds(model, ids, vector, placeholder_id)}
         gen = model.generate(
-            inputs_embeds=splice_embeds(model, ids, vector, placeholder_id),
+            **inputs,
             attention_mask=mask,
             max_new_tokens=max_new_tokens,
             do_sample=False,
@@ -136,7 +148,8 @@ def generate(
             eos_token_id=stops,
         )
         for r, i in enumerate(idx):
-            row = gen[r].tolist()
+            # With input_ids the output starts with the (padded) prompt; drop it.
+            row = gen[r].tolist()[width if from_token_ids else 0 :]
             cut = next((j + 1 for j, t in enumerate(row) if t in stops), len(row))
             out[i] = row[:cut]
     return out

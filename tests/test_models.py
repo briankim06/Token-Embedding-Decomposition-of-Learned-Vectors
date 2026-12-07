@@ -85,7 +85,7 @@ def test_t8_placeholder_appears_once_in_every_templated_prompt(gemma_tokenizer):
 
 
 def test_placeholder_takes_the_slot_of_a_space_prefixed_word(gemma_tokenizer):
-    """Review decision 2026-12-07: no lone space token before the placeholder, so with
+    """Review decision 2026-12-06: no lone space token before the placeholder, so with
     " single" in the slot the prompt equals the tokenization of "... a single answer."."""
     tok = gemma_tokenizer
     pid = models.placeholder_id(tok, "<unused0>")
@@ -136,6 +136,26 @@ def test_generate_with_vector_equals_generate_with_its_own_row(tiny_model):
         placeholder_id=TINY_PLACEHOLDER,
     )
     assert a == b
+
+
+def test_generate_from_token_ids_matches_the_spliced_path(tiny_model):
+    """Amendment 2: a separate teacher generates from token ids (the 4B checkpoint's
+    class cannot generate from input embeddings). Both paths give the same responses."""
+    prompts = [[2, 10, 11, 12], [2, 20, 21, 22, 23, 24, 25], [2, 30, 31]]
+    spliced = models.generate(tiny_model, prompts, max_new_tokens=6, batch_size=3)
+    from_ids = models.generate(
+        tiny_model, prompts, max_new_tokens=6, batch_size=3, from_token_ids=True
+    )
+    assert from_ids == spliced
+    single = [
+        models.generate(tiny_model, [p], max_new_tokens=6, batch_size=1, from_token_ids=True)[0]
+        for p in prompts
+    ]
+    assert from_ids == single
+    with pytest.raises(ValueError):
+        models.generate(
+            tiny_model, prompts, 6, 3, vector=torch.zeros(32), placeholder_id=6, from_token_ids=True
+        )
 
 
 def test_param_checksum_detects_change(tiny_model):

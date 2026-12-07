@@ -41,7 +41,7 @@ def sample_indices(n_items: int, n: int, seed: int) -> list[int]:
 def keep_pair(verifiers: list[str], chosen: str, rejected: str) -> bool:
     """Data filter: does the chosen response pass every verifier's rule?
 
-    like_rate (review decision 2026-12-07): the chosen like-rate is strictly above the
+    like_rate (review decision 2026-12-06): the chosen like-rate is strictly above the
     like-rate of its own rejected response.
     word_count (review decision 2026-12-06): the chosen word count is at most half the
     word count of its own rejected response.
@@ -100,20 +100,32 @@ def project_time(
     epochs: int,
     batch_size: int,
     limit_hours: float,
+    sec_per_teacher_generation: float | None = None,
 ) -> dict:
-    """Projected MVP M3 compute (review decision 2026-12-07: MVP M3 only).
+    """Projected MVP M3 compute (review decision 2026-12-06: MVP M3 only).
 
     An upper bound under design.md Amendment 1: ``n_lr`` counts the base grid plus every
     extension rate, and ``epochs`` is the maximum, so early stopping can only lower it.
     Generations: default + teacher for every question, plus neologism on held-out.
+    Teacher generations use ``sec_per_teacher_generation`` when it is given (design.md
+    Amendment 2: a separate, slower teacher model); the rest use ``sec_per_generation``.
     Steps: every learning rate, every epoch. Pair forwards (no gradient): reference
     log-probs for every pair, plus the held-out loss after every epoch of every rate.
     """
+    n_teacher = n_train + n_heldout
     n_gen = 2 * (n_train + n_heldout) + n_heldout
     n_steps = n_lr * epochs * math.ceil(n_train / batch_size)
     n_fwd = n_train + n_heldout + n_lr * epochs * n_heldout
-    total = n_gen * sec_per_generation + n_steps * sec_per_step + n_fwd * sec_per_pair_forward
-    return {"n_generations": n_gen, "n_steps": n_steps, "n_pair_forwards": n_fwd,
-            "projected_seconds": total, "projected_hours": total / 3600,
-            "limit_hours": limit_hours,
+    sec_teacher = (
+        sec_per_generation if sec_per_teacher_generation is None else sec_per_teacher_generation
+    )
+    total = (
+        n_teacher * sec_teacher
+        + (n_gen - n_teacher) * sec_per_generation
+        + n_steps * sec_per_step
+        + n_fwd * sec_per_pair_forward
+    )
+    return {"n_generations": n_gen, "n_teacher_generations": n_teacher, "n_steps": n_steps,
+            "n_pair_forwards": n_fwd, "projected_seconds": total,
+            "projected_hours": total / 3600, "limit_hours": limit_hours,
             "halve_training_set": bool(total > limit_hours * 3600)}  # fmt: skip

@@ -36,16 +36,24 @@ lr_grid: [1.0e-3, 3.0e-3, 1.0e-2]   # assumed; picked by held-out loss on seed 0
 lr_grid_extension: [3.0e-2, 1.0e-1] # added one at a time while the best rate is the largest tried
 dtype: float32
 device: auto                        # mps if available
+# Teacher that writes the chosen responses: docs/design.md Amendment 2 (2026-12-06). The v1
+# runs had no teacher block: the 1B model was its own teacher. The student, the rejected
+# responses and everything else in this file are unchanged by the amendment.
+teacher:
+  model_id: google/gemma-3-4b-it
+  revision: 093f9f388b31de276ce2de164bdc2081324b9767
+  dtype: float32
 seeds: [0]                          # MVP: seed 0 only; full P0: [0, 1, 2]
 gen_batch_size: 16                  # greedy generation batch (left-padded)
 micro_batch: 2                      # pairs per forward inside a batch of 8; same step (memory only)
 eval_batch_size: 4                  # pairs per forward for reference log-probs and held-out loss
 training_gate_min_closure: 0.5
 timecheck:
-  n: 20                             # 20 teacher + 20 default generations are timed
+  n: 20                             # 20 teacher + 20 default generations are timed, per model
   n_steps: 20
-  limit_hours: 4.0                  # projection covers MVP M3 only (decision 2026-12-07)
+  limit_hours: 4.0                  # projection covers MVP M3 only (decision 2026-12-06)
 smoke:
+  teacher: null                     # smoke runs never load the 4B model: the student teaches itself
   n_train_questions: 8
   n_heldout_questions: 4
   max_response_tokens: 16

@@ -22,6 +22,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "synthetic": ("Synthetic sparse-recovery experiment (RQ1)", "M2"),
     "nulls": ("Null-baseline FVE bands", "M2"),
     "timecheck": ("Time 20 generations and 20 training steps; project MVP M3 hours", "M3"),
+    "teacher-gate": ("Teacher gate on the held-out questions only (no training data)", "M3"),
     "gen-data": ("Generate teacher/default responses for a concept", "M3"),
     "train": ("Train one neologism vector", "M3"),
     "decompose": ("Decompose a trained neologism vector", "M4"),
@@ -44,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--config", required=True)
         p.add_argument("--model", help="run only this model_id from the config's dictionaries")
         p.add_argument("--out-dir", help="results root (default: results/)")
-    for name in ("timecheck", "gen-data", "train", "plugin"):
+    for name in ("timecheck", "teacher-gate", "gen-data", "train", "plugin"):
         p = add(name)
         p.add_argument("--config", required=True)
         p.add_argument("--concept", required=True)
@@ -94,7 +95,7 @@ def _neologism(args: argparse.Namespace) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = (
     {name: _not_implemented for name in COMMANDS}
     | {name: _experiment for name in ("dictionary", "synthetic", "nulls", "duplicates")}
-    | {name: _neologism for name in ("timecheck", "gen-data", "train")}
+    | {name: _neologism for name in ("timecheck", "teacher-gate", "gen-data", "train")}
 )
 
 

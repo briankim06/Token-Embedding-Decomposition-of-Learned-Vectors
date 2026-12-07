@@ -1,13 +1,17 @@
-"""CLI runners for M3: ``timecheck``, ``gen-data`` and ``train``.
+"""CLI runners for M3: ``timecheck``, ``teacher-gate``, ``gen-data`` and ``train``.
 
-Run directories (``-smoke`` appended for smoke runs):
+Run directories are named ``<concept>-<student model>``, plus ``-teacher-<model>`` when
+the config has a teacher block (design.md Amendment 2), ``-seed<s>`` for training runs,
+and ``-smoke`` for smoke runs:
 
-- ``results/timecheck/<concept>-<model>/``: time for 20 generations, 20 training steps,
+- ``results/timecheck/<run>/``: time for 20 generations per model, 20 training steps,
   and reference forwards; projected MVP M3 hours; whether to halve the training set.
-- ``results/gen-data/<concept>-<model>/``: default and teacher responses with verifier
-  scores (``train.jsonl``, ``heldout.jsonl``), the data filter, and the teacher gate.
-- ``results/neologism/<concept>-<model>-seed<s>/``: one vector per learning rate (the
-  lowest held-out-loss epoch's), the held-out loss after every epoch, the chosen vector
+- ``results/teacher-gate/<run>/``: the teacher gate on the held-out questions only
+  (``heldout.jsonl``), with no training data generated.
+- ``results/gen-data/<run>/``: default and teacher responses with verifier scores
+  (``train.jsonl``, ``heldout.jsonl``), the data filter, and the teacher gate.
+- ``results/neologism/<run>/``: one vector per learning rate (the lowest
+  held-out-loss epoch's), the held-out loss after every epoch, the chosen vector
   (``final_vector.npy``), its held-out generations, and the training gate. The grid is
   extended and training stops early as in design.md Amendment 1.
 """
@@ -43,8 +47,17 @@ GEN_CACHE = REPO_ROOT / "cache" / "generations"
 # --- setup -------------------------------------------------------------------------------
 
 
+def _teacher(cfg: dict) -> dict | None:
+    """The teacher block (design.md Amendment 2); None when the student is its own teacher."""
+    return cfg.get("teacher") or None
+
+
 def _slug(cfg: dict, concept: str, seed: int | None = None) -> str:
+    """Run directory name. A teacher block adds ``-teacher-<model>``, so runs with a
+    separate teacher never share a directory with the v1 (self-teacher) runs."""
     s = f"{concept}-{cfg['model_id'].split('/')[-1]}"
+    if _teacher(cfg):
+        s += f"-teacher-{_teacher(cfg)['model_id'].split('/')[-1]}"
     if seed is not None:
         s += f"-seed{seed}"
     return s + ("-smoke" if cfg.get("is_smoke") else "")
@@ -61,6 +74,32 @@ def _load(cfg: dict):
     dev = default_device() if cfg.get("device", "auto") == "auto" else cfg["device"]
     model, tok = models.load_model(cfg["model_id"], cfg["revision"], dev, cfg["dtype"])
     return model, tok, dev
+
+
+def _check_same_vocab(student_tok, teacher_tok) -> None:
+    """The student consumes the teacher's response token ids, so the vocabularies must match."""
+    if student_tok.get_vocab() != teacher_tok.get_vocab():
+        raise ValueError(
+            "teacher and student tokenizers have different vocabularies; "
+            "the student cannot use the teacher's token ids"
+        )
+
+
+def _load_teacher(cfg: dict, model, tok, dev: str):
+    """(teacher model, teacher tokenizer, {"model_id", "revision", "dtype"}).
+
+    Without a teacher block, or when the block names the student's own weights, the
+    student is its own teacher and nothing more is loaded.
+    """
+    student = {k: cfg[k] for k in ("model_id", "revision", "dtype")}
+    t = _teacher(cfg)
+    spec = {**student, **t} if t else student
+    spec = {k: spec[k] for k in ("model_id", "revision", "dtype")}
+    if spec == student:
+        return model, tok, spec
+    t_model, t_tok = models.load_model(spec["model_id"], spec["revision"], dev, spec["dtype"])
+    _check_same_vocab(tok, t_tok)
+    return t_model, t_tok, spec
 
 
 def _questions(cfg: dict) -> dict[str, list[tuple[int, str]]]:
@@ -90,12 +129,18 @@ def _read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def _generate_cached(model, cfg: dict, key: dict, prompts: list[list[int]]) -> list[list[int]]:
-    """Greedy generations, cached on disk keyed by model revision, prompts and length cap."""
+def _generate_cached(
+    model, cfg: dict, key: dict, prompts: list[list[int]], from_token_ids: bool = False
+) -> list[list[int]]:
+    """Greedy generations, cached on disk keyed by model revision, prompts and length cap.
+
+    ``key`` may name another model ("model_id", "revision"), as the teacher does; by
+    default the key names the student.
+    """
     key = {
-        **key,
         "model_id": cfg["model_id"],
         "revision": cfg["revision"],
+        **key,
         "max_new_tokens": cfg["max_response_tokens"],
         "prompts": prompts,
     }
@@ -103,7 +148,13 @@ def _generate_cached(model, cfg: dict, key: dict, prompts: list[list[int]]) -> l
     path = GEN_CACHE / f"{h}.json"
     if path.exists():
         return json.loads(path.read_text())
-    out = models.generate(model, prompts, cfg["max_response_tokens"], cfg["gen_batch_size"])
+    out = models.generate(
+        model,
+        prompts,
+        cfg["max_response_tokens"],
+        cfg["gen_batch_size"],
+        from_token_ids=from_token_ids,
+    )
     GEN_CACHE.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out))
     return out
@@ -137,15 +188,18 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
     seed_everything(cfg["data_seed"])
     c, template = _concept(cfg, concept)
     model, tok, dev = _load(cfg)
+    t_model, t_tok, t_spec = _load_teacher(cfg, model, tok, dev)
     n = cfg["timecheck"]["n"]
     qs = [q for _, q in _questions(cfg)["train"][:n]]
-    teacher_prompts = [models.chat_ids(tok, models.teacher_text(q, c["instruction"])) for q in qs]
+    teacher_prompts = [models.chat_ids(t_tok, models.teacher_text(q, c["instruction"])) for q in qs]
     default_prompts = [models.chat_ids(tok, q) for q in qs]
     cap, gb = cfg["max_response_tokens"], cfg["gen_batch_size"]
     t0 = time.perf_counter()
-    chosen = models.generate(model, teacher_prompts, cap, gb)
+    chosen = models.generate(t_model, teacher_prompts, cap, gb, from_token_ids=t_model is not model)
+    sec_teacher_gen = (time.perf_counter() - t0) / n
+    t0 = time.perf_counter()
     rejected = models.generate(model, default_prompts, cap, gb)
-    sec_gen = (time.perf_counter() - t0) / (2 * n)
+    sec_gen = (time.perf_counter() - t0) / n
     pairs = [
         {"prompt": p, "chosen": a, "rejected": b}
         for p, a, b in zip(
@@ -182,12 +236,16 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
         cfg["max_epochs"],
         cfg["batch_size"],
         cfg["timecheck"]["limit_hours"],
+        sec_per_teacher_generation=sec_teacher_gen,
     )
     metrics = {
         "device": dev,
+        "teacher_model_id": t_spec["model_id"],
+        "teacher_revision": t_spec["revision"],
         "n_generations_timed": 2 * n,
         "n_steps_timed": len(out["step_time"]),
         "sec_per_generation": sec_gen,
+        "sec_per_teacher_generation": sec_teacher_gen,
         "sec_per_step": sec_step,
         "sec_per_pair_forward": sec_fwd,
         "projection": proj,
@@ -216,69 +274,121 @@ def _apply_timecheck(cfg: dict, concept: str, root: Path) -> dict:
     return {**cfg, "n_train_questions": n, "training_set_halved": halve}
 
 
+def _response_rows(cfg: dict, c: dict, model, tok, teacher, items) -> list[dict]:
+    """One row per question: the student's default response (rejected), the teacher's
+    response (chosen), their verifier scores, and whether the pair passes the data filter.
+
+    Both sets of generations are cached, so a later command sees the same responses.
+    """
+    t_model, t_tok, t_spec = teacher
+    qs = [q for _, q in items]
+    default = _generate_cached(
+        model, cfg, {"kind": "default"}, [models.chat_ids(tok, q) for q in qs]
+    )
+    chosen = _generate_cached(
+        t_model,
+        cfg,
+        {"kind": "teacher", **t_spec},
+        [models.chat_ids(t_tok, models.teacher_text(q, c["instruction"])) for q in qs],
+        from_token_ids=t_model is not model,  # a separate teacher generates from token ids
+    )
+    rows = []
+    for (i, q), d_ids, t_ids in zip(items, default, chosen, strict=True):
+        d_txt = tok.decode(d_ids, skip_special_tokens=True)
+        t_txt = tok.decode(t_ids, skip_special_tokens=True)
+        rows.append(
+            {
+                "lima_index": i,
+                "question": q,
+                "default_ids": d_ids,
+                "teacher_ids": t_ids,
+                "default_response": d_txt,
+                "teacher_response": t_txt,
+                "default_scores": {v: score(v, d_txt) for v in c["verifiers"]},
+                "teacher_scores": {v: score(v, t_txt) for v in c["verifiers"]},
+                "kept": data.keep_pair(c["verifiers"], t_txt, d_txt),
+            }
+        )
+    return rows
+
+
+def _split_metrics(cfg: dict, rows: list[dict]) -> dict:
+    cap = cfg["max_response_tokens"]
+    return {
+        "n_questions": len(rows),
+        "n_kept": sum(r["kept"] for r in rows),
+        "share_kept": sum(r["kept"] for r in rows) / len(rows),
+        "teacher_hit_cap": sum(len(r["teacher_ids"]) >= cap for r in rows),
+        "default_hit_cap": sum(len(r["default_ids"]) >= cap for r in rows),
+    }
+
+
+def _teacher_gates(c: dict, rows: list[dict]) -> dict:
+    return {
+        v: data.teacher_gate(
+            v, [r["teacher_scores"][v] for r in rows], [r["default_scores"][v] for r in rows]
+        )
+        for v in c["verifiers"]
+    }
+
+
+def _data_metrics(cfg: dict, dev: str, t_spec: dict) -> dict[str, Any]:
+    return {
+        "device": dev,
+        "question_source": "GAIR/lima",
+        "lima_revision": cfg["lima_revision"],
+        "teacher_model_id": t_spec["model_id"],
+        "teacher_revision": t_spec["revision"],
+        "teacher_dtype": t_spec["dtype"],
+    }
+
+
+def run_teacher_gate(cfg: dict, concept: str, root: Path) -> Path:
+    """The teacher gate on the held-out questions only (design.md Amendment 2, step 1).
+
+    No training question is used. ``gen-data`` later reads the same held-out responses
+    from the generation cache, so its teacher gate reports the same numbers.
+    """
+    start = now_iso()
+    seed_everything(cfg["data_seed"])
+    c, _ = _concept(cfg, concept)
+    model, tok, dev = _load(cfg)
+    teacher = _load_teacher(cfg, model, tok, dev)
+    rows = _response_rows(cfg, c, model, tok, teacher, _questions(cfg)["heldout"])
+    gates = _teacher_gates(c, rows)
+    metrics = _data_metrics(cfg, dev, teacher[2])
+    metrics.update(
+        heldout=_split_metrics(cfg, rows),
+        teacher_gate=gates,
+        teacher_gate_passed=all(g["passed"] for g in gates.values()),
+    )
+    run_dir = root / "teacher-gate" / _slug(cfg, concept)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    _jsonl(run_dir / "heldout.jsonl", rows)
+    _write(run_dir, cfg, metrics, cfg["data_seed"], start)
+    for v, g in gates.items():
+        print(f"{v}: teacher mean {g['teacher_mean']:.4f}, default mean {g['default_mean']:.4f}")
+    print(f"teacher gate passed: {metrics['teacher_gate_passed']}")
+    return run_dir
+
+
 def run_gen_data(cfg: dict, concept: str, root: Path) -> Path:
     start = now_iso()
     cfg = _apply_timecheck(cfg, concept, root)
     seed_everything(cfg["data_seed"])
     c, _ = _concept(cfg, concept)
     model, tok, dev = _load(cfg)
+    teacher = _load_teacher(cfg, model, tok, dev)
     run_dir = root / "gen-data" / _slug(cfg, concept)
     run_dir.mkdir(parents=True, exist_ok=True)
-    metrics: dict[str, Any] = {
-        "device": dev,
-        "question_source": "GAIR/lima",
-        "lima_revision": cfg["lima_revision"],
-        "training_set_halved": cfg["training_set_halved"],
-    }
+    metrics = _data_metrics(cfg, dev, teacher[2])
+    metrics["training_set_halved"] = cfg["training_set_halved"]
     for split, items in _questions(cfg).items():
-        qs = [q for _, q in items]
-        default = _generate_cached(
-            model, cfg, {"kind": "default"}, [models.chat_ids(tok, q) for q in qs]
-        )
-        teacher = models.generate(
-            model,
-            [models.chat_ids(tok, models.teacher_text(q, c["instruction"])) for q in qs],
-            cfg["max_response_tokens"],
-            cfg["gen_batch_size"],
-        )
-        rows = []
-        for (i, q), d_ids, t_ids in zip(items, default, teacher, strict=True):
-            d_txt = tok.decode(d_ids, skip_special_tokens=True)
-            t_txt = tok.decode(t_ids, skip_special_tokens=True)
-            rows.append(
-                {
-                    "lima_index": i,
-                    "question": q,
-                    "default_ids": d_ids,
-                    "teacher_ids": t_ids,
-                    "default_response": d_txt,
-                    "teacher_response": t_txt,
-                    "default_scores": {v: score(v, d_txt) for v in c["verifiers"]},
-                    "teacher_scores": {v: score(v, t_txt) for v in c["verifiers"]},
-                    "kept": data.keep_pair(c["verifiers"], t_txt, d_txt),
-                }
-            )
+        rows = _response_rows(cfg, c, model, tok, teacher, items)
         _jsonl(run_dir / f"{split}.jsonl", rows)
-        metrics[split] = {
-            "n_questions": len(rows),
-            "n_kept": sum(r["kept"] for r in rows),
-            "share_kept": sum(r["kept"] for r in rows) / len(rows),
-            "teacher_hit_cap": sum(
-                len(r["teacher_ids"]) >= cfg["max_response_tokens"] for r in rows
-            ),
-            "default_hit_cap": sum(
-                len(r["default_ids"]) >= cfg["max_response_tokens"] for r in rows
-            ),
-        }
+        metrics[split] = _split_metrics(cfg, rows)
         if split == "heldout":
-            metrics["teacher_gate"] = {
-                v: data.teacher_gate(
-                    v,
-                    [r["teacher_scores"][v] for r in rows],
-                    [r["default_scores"][v] for r in rows],
-                )
-                for v in c["verifiers"]
-            }
+            metrics["teacher_gate"] = _teacher_gates(c, rows)
     metrics["teacher_gate_passed"] = all(g["passed"] for g in metrics["teacher_gate"].values())
     _write(run_dir, cfg, metrics, cfg["data_seed"], start)
     print(
@@ -458,6 +568,9 @@ def main_neologism(command: str, cfg: dict, concept: str, seed: int, out_dir=Non
     root = Path(out_dir) if out_dir else RESULTS_DIR
     if command == "timecheck":
         print(f"wrote {run_timecheck(cfg, concept, root)}")
+        return 0
+    if command == "teacher-gate":
+        print(f"wrote {run_teacher_gate(cfg, concept, root)}")
         return 0
     if command == "gen-data":
         print(f"wrote {run_gen_data(cfg, concept, root)}")

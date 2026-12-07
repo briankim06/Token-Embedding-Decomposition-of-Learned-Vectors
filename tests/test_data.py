@@ -27,7 +27,7 @@ def test_sample_questions_is_seeded_without_replacement():
 
 
 def test_like_filter_keeps_pairs_whose_chosen_beats_rejected():
-    """Review decision 2026-12-07: chosen like-rate strictly above its rejected's."""
+    """Review decision 2026-12-06: chosen like-rate strictly above its rejected's."""
     assert data.keep_pair(["like_rate"], "I like it", "I see it") is True
     assert data.keep_pair(["like_rate"], "nothing here", "nothing there") is False
     assert data.keep_pair(["like_rate"], "like it", "like it") is False
@@ -77,6 +77,17 @@ def test_gap_closure_and_training_gate():
     assert data.training_gate(2.0, 1.0, 3.0)["passed"] is True
     assert data.training_gate(1.9, 1.0, 3.0)["passed"] is False
     assert data.training_gate(1.0, 1.0, 1.0)["passed"] is False
+
+
+def test_time_projection_uses_the_teacher_rate_for_teacher_generations():
+    """Amendment 2: chosen responses come from a slower teacher model."""
+    p = data.project_time(
+        2.0, 3.0, 0.5, 500, 100, 5, 8, 8, limit_hours=4.0, sec_per_teacher_generation=10.0
+    )
+    assert p["n_generations"] == 1300 and p["n_teacher_generations"] == 600
+    assert p["projected_seconds"] == pytest.approx(600 * 10.0 + 700 * 2.0 + 2520 * 3.0 + 4600 * 0.5)
+    same = data.project_time(2.0, 3.0, 0.5, 500, 100, 5, 8, 8, limit_hours=4.0)
+    assert same["projected_seconds"] == pytest.approx(1300 * 2.0 + 2520 * 3.0 + 4600 * 0.5)
 
 
 def test_time_projection_counts_mvp_m3_work():
