@@ -1,0 +1,30 @@
+{
+  "device": "mps",
+  "heldout": {
+    "default_hit_cap": 97,
+    "n_kept": 27,
+    "n_questions": 100,
+    "share_kept": 0.27,
+    "teacher_hit_cap": 56
+  },
+  "lima_revision": "68958e98267f5fb4a52a03ebcdae4ae59213fa7c",
+  "question_source": "GAIR/lima",
+  "teacher_gate": {
+    "word_count": {
+      "default_mean": 133.34,
+      "passed": false,
+      "rule": "teacher_mean <= 0.5 * default_mean",
+      "teacher_mean": 94.2,
+      "verifier": "word_count"
+    }
+  },
+  "teacher_gate_passed": false,
+  "train": {
+    "default_hit_cap": 469,
+    "n_kept": 126,
+    "n_questions": 500,
+    "share_kept": 0.252,
+    "teacher_hit_cap": 261
+  },
+  "training_set_halved": false
+}

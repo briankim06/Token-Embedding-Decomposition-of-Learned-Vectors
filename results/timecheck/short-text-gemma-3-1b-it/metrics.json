@@ -1,0 +1,17 @@
+{
+  "device": "mps",
+  "n_generations_timed": 40,
+  "n_steps_timed": 20,
+  "projection": {
+    "halve_training_set": false,
+    "limit_hours": 4.0,
+    "n_generations": 1300,
+    "n_pair_forwards": 4600,
+    "n_steps": 2520,
+    "projected_hours": 2.805873217443259,
+    "projected_seconds": 10101.143582795732
+  },
+  "sec_per_generation": 0.7420980989751115,
+  "sec_per_pair_forward": 0.22271156664937736,
+  "sec_per_step": 3.2190249395003776
+}
