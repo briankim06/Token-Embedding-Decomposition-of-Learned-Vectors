@@ -399,3 +399,13 @@ Numbering continues from §7.
 - "Registered order": use-like trains if it passes the teacher gate. short-text trains only if it passed the teacher gate and use-like failed a gate.
 - The time check times teacher generations on the 4B model.
 - The 4B teacher generates from token ids, not from input embeddings: its model class does not support generation from input embeddings, and teacher generation needs no splicing. This bullet was added on 2026-12-06 after the amendment's first commit, when the 4B model was first loaded and before any experiment data was generated. The student's generation path is unchanged.
+
+### Decisions recorded with Amendment 2 (2026-12-06)
+
+Made after step 1 was reported (use-like passed the teacher gate with the 4B teacher, short-text failed it) and before any training data was generated. Numbering continues from the Amendment 1 decisions.
+
+16. **Readings confirmed:** the teacher is the local `google/gemma-3-4b-it` at a pinned revision, and it generates from token ids.
+17. **use-like proceeds:** time check, training data, and one training run with the 4B teacher under Amendment 1.
+18. **The 4-hour rule is waived for this run.** All 500 training questions are kept regardless of the time check, because Amendment 2 fixes the data size. The measured projection is recorded.
+19. **No fallback is left.** If use-like fails its training gate, M3 ends with a negative result and no further protocol changes for the form version.
+20. **Short-text and the cap:** short-text's teacher-gate ratio is compressed by the 200-token cap for both teachers. The report notes this. The cap is not changed.
