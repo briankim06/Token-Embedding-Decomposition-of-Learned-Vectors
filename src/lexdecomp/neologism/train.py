@@ -13,6 +13,7 @@ weight stays frozen; only e receives gradients (T7).
 
 from __future__ import annotations
 
+import math
 import time
 
 import numpy as np
@@ -121,12 +122,22 @@ def train_vector(
     max_steps: int | None = None,
     micro_batch: int | None = None,
     log_every: int = 0,
+    epoch_eval=None,
+    patience: int | None = None,
 ) -> dict:
     """Adam (no weight decay) on the placeholder vector; pairs shuffled per epoch with seed.
 
     Each step averages the loss over one batch; micro_batch splits a batch into chunks
-    whose gradients are summed, which gives the same step. Returns the final vector and
+    whose gradients are summed, which gives the same step. Returns the vector and
     per-step loss, vector norm, and wall time.
+
+    ``epochs`` is the maximum. If ``epoch_eval`` is given (design.md Amendment 1) it is
+    called with the vector after every epoch and returns the held-out loss. Training
+    stops once that loss has not improved (strictly decreased) for ``patience`` epochs;
+    a non-finite loss counts as not improved. The returned vector is then the one from
+    the lowest-loss epoch (``best_epoch``, 1-based; None if no epoch had a finite loss,
+    in which case the last vector is returned). Without ``epoch_eval`` every epoch runs
+    and the last vector is returned.
     """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -134,9 +145,9 @@ def train_vector(
     opt = torch.optim.Adam([vec], lr=lr, weight_decay=0.0)
     micro = micro_batch or batch_size
     out = {"loss": [], "norm": [], "step_time": [], "first_step_pref_arg": None}
-    for _epoch in range(epochs):
-        if max_steps is not None and len(out["loss"]) >= max_steps:
-            break
+    out.update(epoch_eval=[], best_epoch=None, epochs_run=0, stop_reason="max_epochs")
+    best_loss, best_vec = math.inf, None
+    for epoch in range(1, epochs + 1):
         perm = rng.permutation(len(pairs))
         for s in range(0, len(perm), batch_size):
             if max_steps is not None and len(out["loss"]) >= max_steps:
@@ -159,5 +170,45 @@ def train_vector(
             out["step_time"].append(time.perf_counter() - t0)
             if log_every and len(out["loss"]) % log_every == 0:
                 print(f"step {len(out['loss'])} loss {step_loss:.4f} norm {out['norm'][-1]:.3f}")
-    out["vector"] = vec.detach().cpu().numpy().copy()
+        out["epochs_run"] = epoch
+        if max_steps is not None and len(out["loss"]) >= max_steps:
+            out["stop_reason"] = "max_steps"
+            break
+        if epoch_eval is None:
+            continue
+        held = float(epoch_eval(vec.detach()))
+        out["epoch_eval"].append(held)
+        if log_every:
+            print(f"epoch {epoch} held-out loss {held:.4f}")
+        if math.isfinite(held) and held < best_loss:
+            best_loss, best_vec = held, vec.detach().cpu().numpy().copy()
+            out["best_epoch"] = epoch
+        elif patience is not None and epoch - (out["best_epoch"] or 0) >= patience:
+            out["stop_reason"] = "no_improvement"
+            break
+    out["vector"] = best_vec if best_vec is not None else vec.detach().cpu().numpy().copy()
     return out
+
+
+def sweep_learning_rates(run_lr, grid, extension) -> tuple[list[dict], dict]:
+    """Learning-rate selection with grid extension (design.md Amendment 1).
+
+    ``run_lr(lr)`` trains one rate and returns a dict with "lr" and "heldout_loss" (None
+    if it never had a finite held-out loss). Every rate in ``grid`` runs. While the
+    selected rate (lowest held-out loss) is the largest rate tried, the next rate from
+    ``extension`` is added. Returns (all results in run order, the selected result).
+    """
+
+    def best(results):
+        return min(
+            results, key=lambda r: math.inf if r["heldout_loss"] is None else r["heldout_loss"]
+        )
+
+    results = [run_lr(lr) for lr in grid]
+    pending = list(extension)
+    while pending and best(results)["lr"] == max(r["lr"] for r in results):
+        results.append(run_lr(pending.pop(0)))
+    chosen = best(results)
+    if chosen["heldout_loss"] is None:
+        raise RuntimeError("no learning rate produced a finite held-out loss")
+    return results, chosen

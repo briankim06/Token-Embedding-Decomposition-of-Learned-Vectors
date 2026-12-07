@@ -28,8 +28,12 @@ log_norm_every_step: true
 optimizer: adam                     # assumed
 weight_decay: 0.0                   # assumed
 batch_size: 8                       # assumed
-epochs: 2                           # assumed
+# Optimization rule: docs/design.md Amendment 1 (2026-12-06). The use-like seed-0 run used
+# the earlier rule (2 epochs, the three base rates only); its config.yaml records that.
+max_epochs: 8                       # stop earlier once held-out loss has not improved for
+early_stop_patience_epochs: 1       #   this many epochs; the lowest-loss epoch's vector is kept
 lr_grid: [1.0e-3, 3.0e-3, 1.0e-2]   # assumed; picked by held-out loss on seed 0
+lr_grid_extension: [3.0e-2, 1.0e-1] # added one at a time while the best rate is the largest tried
 dtype: float32
 device: auto                        # mps if available
 seeds: [0]                          # MVP: seed 0 only; full P0: [0, 1, 2]
@@ -45,7 +49,7 @@ smoke:
   n_train_questions: 8
   n_heldout_questions: 4
   max_response_tokens: 16
-  epochs: 1
+  max_epochs: 2
   lr_grid: [1.0e-3]
   seeds: [0]
   gen_batch_size: 4

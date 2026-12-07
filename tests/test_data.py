@@ -34,9 +34,25 @@ def test_like_filter_keeps_pairs_whose_chosen_beats_rejected():
     assert data.keep_pair(["like_rate"], "I like x a b c d e", "like y") is False
 
 
+def test_word_count_filter_keeps_pairs_at_most_half_their_rejected():
+    """Review decision 2026-12-06: chosen word count at most half its rejected's."""
+    assert data.keep_pair(["word_count"], "a b", "a b c d") is True  # exactly half
+    assert data.keep_pair(["word_count"], "a", "a b c d e") is True
+    assert data.keep_pair(["word_count"], "a b c", "a b c d e") is False  # 3 > 2.5
+    assert data.keep_pair(["word_count"], "a b c", "a b c d") is False
+    assert data.keep_pair(["word_count"], "a b", "a b") is False
+
+
+def test_compound_filter_needs_every_verifier():
+    short_like, long_plain = "I like it", "one two three four five six"
+    assert data.keep_pair(["word_count", "like_rate"], short_like, long_plain) is True
+    assert data.keep_pair(["word_count", "like_rate"], "I see it", long_plain) is False
+    assert data.keep_pair(["word_count", "like_rate"], short_like, "a b c") is False
+
+
 def test_filter_for_undecided_verifiers_is_not_guessed():
     with pytest.raises(NotImplementedError):
-        data.keep_pair(["word_count"], "a", "a b")
+        data.keep_pair(["one_sentence_share"], "One.", "One. Two.")
 
 
 def test_teacher_gate_like_rate_needs_three_times_default():
@@ -64,21 +80,23 @@ def test_gap_closure_and_training_gate():
 
 
 def test_time_projection_counts_mvp_m3_work():
+    """Upper bound under Amendment 1: every rate runs every epoch, and the held-out loss
+    is computed after every epoch."""
     p = data.project_time(
         sec_per_generation=2.0,
         sec_per_step=3.0,
         sec_per_pair_forward=0.5,
         n_train=500,
         n_heldout=100,
-        n_lr=3,
-        epochs=2,
+        n_lr=5,
+        epochs=8,
         batch_size=8,
         limit_hours=4.0,
     )
     assert p["n_generations"] == 2 * 600 + 100
-    assert p["n_steps"] == 3 * 2 * 63
-    assert p["n_pair_forwards"] == 600 + 3 * 100
-    assert p["projected_seconds"] == pytest.approx(1300 * 2.0 + 378 * 3.0 + 900 * 0.5)
+    assert p["n_steps"] == 5 * 8 * 63
+    assert p["n_pair_forwards"] == 600 + 5 * 8 * 100
+    assert p["projected_seconds"] == pytest.approx(1300 * 2.0 + 2520 * 3.0 + 4600 * 0.5)
     assert p["halve_training_set"] is False
-    p2 = data.project_time(20.0, 3.0, 0.5, 500, 100, 3, 2, 8, limit_hours=4.0)
+    p2 = data.project_time(20.0, 3.0, 0.5, 500, 100, 5, 8, 8, limit_hours=4.0)
     assert p2["halve_training_set"] is True

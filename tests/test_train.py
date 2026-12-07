@@ -151,6 +151,113 @@ def test_micro_batches_give_the_same_step(tiny_model):
     np.testing.assert_allclose(a["vector"], b["vector"], atol=1e-5)
 
 
+# --- Amendment 1: early stopping and learning-rate grid extension ------------------------
+
+
+def _scripted(losses):
+    """An epoch_eval that returns the given held-out losses, one per epoch."""
+    it = iter(losses)
+    return lambda _vec: next(it)
+
+
+def _train(tiny_model, **kw):
+    pairs = _pairs(n=8)
+    x = _x_init(tiny_model)
+    ref = train.reference_logprobs(tiny_model, pairs, x, PH, batch_size=8)
+    return train.train_vector(
+        tiny_model, pairs, ref, x, PH, lr=1e-2, beta=0.1, batch_size=4, seed=0, **kw
+    )
+
+
+def test_early_stop_after_one_epoch_without_improvement_keeps_best_epoch(tiny_model):
+    out = _train(tiny_model, epochs=8, epoch_eval=_scripted([1.0, 0.8, 0.9, 0.1]), patience=1)
+    assert out["epoch_eval"] == [1.0, 0.8, 0.9]  # epoch 4 is never run
+    assert out["best_epoch"] == 2 and out["epochs_run"] == 3
+    assert out["stop_reason"] == "no_improvement"
+    assert len(out["loss"]) == 3 * 2  # 8 pairs, batch 4: 2 steps per epoch
+    two = _train(tiny_model, epochs=2)
+    assert np.array_equal(out["vector"], two["vector"])  # the epoch-2 vector, not epoch 3
+    three = _train(tiny_model, epochs=3)
+    assert not np.array_equal(out["vector"], three["vector"])
+
+
+def test_equal_loss_counts_as_not_improved(tiny_model):
+    out = _train(tiny_model, epochs=8, epoch_eval=_scripted([1.0, 1.0, 0.5]), patience=1)
+    assert out["best_epoch"] == 1 and out["epochs_run"] == 2
+
+
+def test_training_stops_at_max_epochs_while_still_improving(tiny_model):
+    out = _train(tiny_model, epochs=3, epoch_eval=_scripted([1.0, 0.9, 0.8, 0.7]), patience=1)
+    assert out["epochs_run"] == 3 and out["best_epoch"] == 3
+    assert out["stop_reason"] == "max_epochs"
+    assert np.array_equal(out["vector"], _train(tiny_model, epochs=3)["vector"])
+
+
+def test_non_finite_heldout_loss_counts_as_not_improved(tiny_model):
+    out = _train(tiny_model, epochs=8, epoch_eval=_scripted([math.nan, 0.1]), patience=1)
+    assert out["epochs_run"] == 1 and out["best_epoch"] is None
+    assert out["stop_reason"] == "no_improvement"
+    out = _train(tiny_model, epochs=8, epoch_eval=_scripted([1.0, math.inf, 0.1]), patience=1)
+    assert out["best_epoch"] == 1 and out["epochs_run"] == 2
+
+
+def test_without_epoch_eval_every_epoch_runs_and_the_last_vector_is_kept(tiny_model):
+    out = _train(tiny_model, epochs=3)
+    assert out["epochs_run"] == 3 and out["best_epoch"] is None and out["epoch_eval"] == []
+    assert len(out["loss"]) == 6
+
+
+def test_epoch_eval_sees_the_current_vector(tiny_model):
+    seen = []
+    out = _train(
+        tiny_model,
+        epochs=2,
+        epoch_eval=lambda v: seen.append(v.detach().cpu().numpy().copy()) or 1.0 / len(seen),
+        patience=1,
+    )
+    assert np.array_equal(seen[0], _train(tiny_model, epochs=1)["vector"])
+    assert np.array_equal(seen[1], out["vector"])
+
+
+def _fake_runs(scores):
+    """run_lr that looks up a score per rate and records the order of calls."""
+    calls = []
+
+    def run_lr(lr):
+        calls.append(lr)
+        return {"lr": lr, "heldout_loss": scores[lr]}
+
+    return run_lr, calls
+
+
+def test_grid_is_not_extended_when_the_best_rate_is_interior():
+    run_lr, calls = _fake_runs({1e-3: 0.9, 3e-3: 0.4, 1e-2: 0.6})
+    sweep, best = train.sweep_learning_rates(run_lr, [1e-3, 3e-3, 1e-2], [3e-2, 1e-1])
+    assert calls == [1e-3, 3e-3, 1e-2] and best["lr"] == 3e-3 and len(sweep) == 3
+
+
+def test_grid_adds_one_rate_at_a_time_while_the_best_is_the_largest():
+    run_lr, calls = _fake_runs({1e-3: 0.9, 3e-3: 0.6, 1e-2: 0.4, 3e-2: 0.5, 1e-1: 0.0})
+    _, best = train.sweep_learning_rates(run_lr, [1e-3, 3e-3, 1e-2], [3e-2, 1e-1])
+    assert calls == [1e-3, 3e-3, 1e-2, 3e-2]  # 1e-2 is now interior: 1e-1 is never run
+    assert best["lr"] == 1e-2
+
+
+def test_grid_ends_after_the_last_extension_even_if_the_best_is_at_the_edge():
+    run_lr, calls = _fake_runs({1e-3: 0.9, 3e-3: 0.6, 1e-2: 0.4, 3e-2: 0.3, 1e-1: 0.2})
+    sweep, best = train.sweep_learning_rates(run_lr, [1e-3, 3e-3, 1e-2], [3e-2, 1e-1])
+    assert calls == [1e-3, 3e-3, 1e-2, 3e-2, 1e-1] and best["lr"] == 1e-1 and len(sweep) == 5
+
+
+def test_a_rate_without_a_finite_loss_is_never_selected():
+    run_lr, calls = _fake_runs({1e-3: 0.9, 3e-3: 0.6, 1e-2: 0.4, 3e-2: None})
+    _, best = train.sweep_learning_rates(run_lr, [1e-3, 3e-3, 1e-2], [3e-2, 1e-1])
+    assert calls == [1e-3, 3e-3, 1e-2, 3e-2] and best["lr"] == 1e-2
+    run_lr, _ = _fake_runs({1e-3: None})
+    with pytest.raises(RuntimeError):
+        train.sweep_learning_rates(run_lr, [1e-3], [])
+
+
 def test_t9_response_logprobs_match_full_forward_on_real_gemma(gemma_model):
     model, tok = gemma_model
     pid = models.placeholder_id(tok, "<unused0>")

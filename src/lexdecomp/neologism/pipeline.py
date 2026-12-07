@@ -6,9 +6,10 @@ Run directories (``-smoke`` appended for smoke runs):
   and reference forwards; projected MVP M3 hours; whether to halve the training set.
 - ``results/gen-data/<concept>-<model>/``: default and teacher responses with verifier
   scores (``train.jsonl``, ``heldout.jsonl``), the data filter, and the teacher gate.
-- ``results/neologism/<concept>-<model>-seed<s>/``: one vector per learning rate, the
-  held-out loss of each, the chosen vector (``final_vector.npy``), its held-out
-  generations, and the training gate.
+- ``results/neologism/<concept>-<model>-seed<s>/``: one vector per learning rate (the
+  lowest held-out-loss epoch's), the held-out loss after every epoch, the chosen vector
+  (``final_vector.npy``), its held-out generations, and the training gate. The grid is
+  extended and training stops early as in design.md Amendment 1.
 """
 
 from __future__ import annotations
@@ -177,8 +178,8 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
         sec_fwd,
         cfg["n_train_questions"],
         cfg["n_heldout_questions"],
-        len(cfg["lr_grid"]),
-        cfg["epochs"],
+        len(cfg["lr_grid"]) + len(cfg.get("lr_grid_extension", [])),
+        cfg["max_epochs"],
         cfg["batch_size"],
         cfg["timecheck"]["limit_hours"],
     )
@@ -261,6 +262,7 @@ def run_gen_data(cfg: dict, concept: str, root: Path) -> Path:
         metrics[split] = {
             "n_questions": len(rows),
             "n_kept": sum(r["kept"] for r in rows),
+            "share_kept": sum(r["kept"] for r in rows) / len(rows),
             "teacher_hit_cap": sum(
                 len(r["teacher_ids"]) >= cfg["max_response_tokens"] for r in rows
             ),
@@ -328,9 +330,12 @@ def run_train(cfg: dict, concept: str, seed: int, root: Path) -> tuple[Path, int
     run_dir = root / "neologism" / _slug(cfg, concept, seed)
     run_dir.mkdir(parents=True, exist_ok=True)
     np.save(run_dir / "init_vector.npy", x0.numpy())
-    lrs = cfg["lr_grid"] if seed == 0 else [_seed0_lr(cfg, concept, root)]
-    sweep = []
-    for lr in lrs:
+
+    def heldout_loss(vector) -> float:
+        return train.eval_loss(model, pairs["heldout"], ref["heldout"], vector, pid, beta, eb)
+
+    def run_lr(lr: float) -> dict:
+        """Train one rate with early stopping; keep the lowest held-out-loss epoch's vector."""
         seed_everything(seed)
         out = train.train_vector(
             model,
@@ -341,32 +346,41 @@ def run_train(cfg: dict, concept: str, seed: int, root: Path) -> tuple[Path, int
             lr=lr,
             beta=beta,
             batch_size=cfg["batch_size"],
-            epochs=cfg["epochs"],
+            epochs=cfg["max_epochs"],
             seed=seed,
             micro_batch=cfg["micro_batch"],
             log_every=10,
+            epoch_eval=heldout_loss,
+            patience=cfg["early_stop_patience_epochs"],
         )
-        held = train.eval_loss(
-            model, pairs["heldout"], ref["heldout"], out["vector"], pid, beta, eb
-        )
+        best = out["best_epoch"]
+        held = out["epoch_eval"][best - 1] if best else None
         tag = f"lr{lr:g}"
         np.save(run_dir / f"{tag}_vector.npy", out["vector"])
         np.save(run_dir / f"{tag}_loss.npy", np.array(out["loss"]))
         np.save(run_dir / f"{tag}_norm.npy", np.array(out["norm"]))
-        sweep.append(
-            {
-                "lr": lr,
-                "heldout_loss": held,
-                "n_steps": len(out["loss"]),
-                "train_loss_first": out["loss"][0],
-                "train_loss_last": out["loss"][-1],
-                "norm_last": out["norm"][-1],
-                "first_step_pref_arg_max_abs": max(abs(a) for a in out["first_step_pref_arg"]),
-                "sec_per_step": float(np.mean(out["step_time"])),
-            }
-        )
-        print(f"lr {lr:g}: held-out loss {held:.4f}")
-    best = min(sweep, key=lambda s: s["heldout_loss"])
+        print(f"lr {lr:g}: held-out loss {held} at epoch {best} of {out['epochs_run']} run")
+        return {
+            "lr": lr,
+            "heldout_loss": held,
+            "heldout_loss_per_epoch": [h if np.isfinite(h) else None for h in out["epoch_eval"]],
+            "best_epoch": best,
+            "epochs_run": out["epochs_run"],
+            "stop_reason": out["stop_reason"],
+            "n_steps": len(out["loss"]),
+            "train_loss_first": out["loss"][0],
+            "train_loss_last": out["loss"][-1],
+            "norm_last": out["norm"][-1],
+            "norm_kept": float(np.linalg.norm(out["vector"])),
+            "first_step_pref_arg_max_abs": max(abs(a) for a in out["first_step_pref_arg"]),
+            "sec_per_step": float(np.mean(out["step_time"])),
+        }
+
+    # Amendment 1: seed 0 sweeps the grid and extends it while the best rate is the largest
+    # tried. Other seeds reuse seed 0's rate.
+    grid = cfg["lr_grid"] if seed == 0 else [_seed0_lr(cfg, concept, root)]
+    extension = cfg.get("lr_grid_extension", []) if seed == 0 else []
+    sweep, best = train.sweep_learning_rates(run_lr, grid, extension)
     vec = np.load(run_dir / f"lr{best['lr']:g}_vector.npy")
     np.save(run_dir / "final_vector.npy", vec)
     neo = models.generate(
@@ -417,7 +431,14 @@ def run_train(cfg: dict, concept: str, seed: int, root: Path) -> tuple[Path, int
         "n_train_pairs": len(pairs["train"]),
         "n_heldout_pairs": len(pairs["heldout"]),
         "lr_sweep": sweep,
+        "lr_grid_base": list(grid),
+        "lr_grid_added": [s["lr"] for s in sweep[len(grid) :]],
         "chosen_lr": best["lr"],
+        "chosen_epoch": best["best_epoch"],
+        "chosen_heldout_loss": best["heldout_loss"],
+        "chosen_lr_is_largest_tried": best["lr"] == max(s["lr"] for s in sweep),
+        "max_epochs": cfg["max_epochs"],
+        "early_stop_patience_epochs": cfg["early_stop_patience_epochs"],
         "training_gate": gates,
         "training_gate_passed": all(g["passed"] for g in gates.values()),
         "cos_final_init": float(v64 @ x0n / (np.linalg.norm(v64) * np.linalg.norm(x0n))),
@@ -426,7 +447,10 @@ def run_train(cfg: dict, concept: str, seed: int, root: Path) -> tuple[Path, int
         "final_norm": float(np.linalg.norm(v64)),
     }
     _write(run_dir, {**cfg, "seed": seed}, metrics, seed, start)
-    print(f"chosen lr {best['lr']:g}; training gate passed: {metrics['training_gate_passed']}")
+    print(
+        f"chosen lr {best['lr']:g} (epoch {best['best_epoch']}); "
+        f"training gate passed: {metrics['training_gate_passed']}"
+    )
     return run_dir, 0
 
 
