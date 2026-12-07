@@ -416,3 +416,9 @@ Made after step 1 was reported (use-like passed the teacher gate with the 4B tea
     - **The only code change** releases the MPS buffer pool after every training step and every no-gradient batch. In a 40-step check on 160 real training pairs, the pool grew from 4.6 GB to 39.4 GB without the release and stayed at 4.6 GB with it, while live tensor memory was 4.0 GB in both cases.
     - **Effect on values:** the release changes no formula. On MPS the two 40-step vectors differed by at most 8.3e-7 per component and the per-step losses by at most 3.6e-5, which is float32 rounding size. MPS is not bit-reproducible (§3.9), and that check did not separate the release from ordinary run-to-run variation.
     - The run is also started under `caffeinate`, which stops idle sleep and does not touch the computation.
+
+### Outcome under Amendment 2 (2026-12-07)
+
+- use-like with the 4B teacher passed the teacher gate (teacher mean 3.4765 "like" per 100 words, default 0.1722) and **failed the training gate**: closure 0.099 against a threshold of 0.5 (`results/neologism/use-like-gemma-3-1b-it-teacher-gemma-3-4b-it-seed0/metrics.json`).
+- short-text failed the teacher gate with the 4B teacher (teacher mean 94.06 words, default 133.34) and was not trained.
+- By decision 19, **M3 ends with a negative result**, with no further protocol changes for the form version. The numbers are in `docs/milestone_reports/M3.md`.

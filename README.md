@@ -5,16 +5,16 @@ short sum still do what the vector did? This repo tests that idea with matching 
 (MP/OMP) over token-embedding dictionaries, against null baselines, on neologism vectors
 trained on a frozen Gemma-3-1B-IT.
 
-**Status (2026-12-06): M2 is done (baselines). M3, the neologism training for the MVP, is in progress.**
+**Status (2026-12-07): M2 is done (baselines). M3, the neologism training for the MVP, ended with a negative result:
+no concept passed its gates.**
 Every number is in `docs/milestone_reports/M3.md`; the method and its two amendments are in `docs/design.md`.
 
-- **First runs** (the 1B model wrote its own chosen responses): no concept passed its gates.
-  use-like passed the teacher gate and failed the training gate (closure 0.223, needs 0.5).
-  short-text failed the teacher gate.
-- **Amendment 2** (`docs/design.md` §8): a Gemma-3-4B-IT teacher now writes the chosen responses.
-  On the 100 held-out questions, use-like passed the teacher gate and short-text failed it.
-  No training data has been generated with the 4B teacher yet.
-- M4 (decomposition and plug-in) and M5 (writeup) have not started.
+- **First runs** (the 1B model wrote its own chosen responses): use-like passed the teacher gate and
+  failed the training gate (closure 0.223, needs 0.5). short-text failed the teacher gate.
+- **Amendment 2** (`docs/design.md` §8): a Gemma-3-4B-IT teacher wrote the chosen responses.
+  use-like passed the teacher gate and again failed the training gate (closure 0.099, needs 0.5).
+  short-text failed the teacher gate again.
+- M4 (decomposition and plug-in) and M5 (writeup) have not started. No trained vector qualifies for M4.
 
 The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
 

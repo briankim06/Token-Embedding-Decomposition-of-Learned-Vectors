@@ -1,0 +1,156 @@
+{
+  "chosen_epoch": 8,
+  "chosen_heldout_loss": 0.0016503154360136875,
+  "chosen_lr": 0.03,
+  "chosen_lr_is_largest_tried": false,
+  "concept": "use-like",
+  "cos_final_init": 0.8858886505628482,
+  "delta_norm_over_init_norm": 0.5164565907310759,
+  "device": "mps",
+  "early_stop_patience_epochs": 1,
+  "final_norm": 37.765085691408935,
+  "init_norm": 33.93448355539355,
+  "lr_grid_added": [
+    0.03,
+    0.1
+  ],
+  "lr_grid_base": [
+    0.001,
+    0.003,
+    0.01
+  ],
+  "lr_sweep": [
+    {
+      "best_epoch": 8,
+      "epochs_run": 8,
+      "first_step_pref_arg_max_abs": 6.103515625e-05,
+      "heldout_loss": 0.4041551162241673,
+      "heldout_loss_per_epoch": [
+        1.139092097477037,
+        1.0162551001626619,
+        0.8971559575625828,
+        0.7874949598798946,
+        0.681900079153022,
+        0.5820250429060995,
+        0.4885678381031873,
+        0.4041551162241673
+      ],
+      "lr": 0.001,
+      "n_steps": 488,
+      "norm_kept": 34.258853912353516,
+      "norm_last": 34.25885772705078,
+      "sec_per_step": 4.4058576401129965,
+      "stop_reason": "max_epochs",
+      "train_loss_first": 1.386297881603241,
+      "train_loss_last": 0.4964954455693563
+    },
+    {
+      "best_epoch": 8,
+      "epochs_run": 8,
+      "first_step_pref_arg_max_abs": 6.713867333019152e-05,
+      "heldout_loss": 0.04018714759259679,
+      "heldout_loss_per_epoch": [
+        0.8983157727183128,
+        0.6124006826050428,
+        0.3733012895574983,
+        0.18242711370795422,
+        0.11422902272072266,
+        0.09427621203585844,
+        0.05736124917078606,
+        0.04018714759259679
+      ],
+      "lr": 0.003,
+      "n_steps": 488,
+      "norm_kept": 34.61787033081055,
+      "norm_last": 34.61787033081055,
+      "sec_per_step": 4.402177989403977,
+      "stop_reason": "max_epochs",
+      "train_loss_first": 1.3862955272197723,
+      "train_loss_last": 0.3649134834607442
+    },
+    {
+      "best_epoch": 7,
+      "epochs_run": 8,
+      "first_step_pref_arg_max_abs": 5.226135181146674e-05,
+      "heldout_loss": 0.003743081194859106,
+      "heldout_loss_per_epoch": [
+        0.3791574383515637,
+        0.08308170991598005,
+        0.028227464383829157,
+        0.015701801101172627,
+        0.007268278833243309,
+        0.004865545887320926,
+        0.003743081194859106,
+        0.004082783705967678
+      ],
+      "lr": 0.01,
+      "n_steps": 488,
+      "norm_kept": 35.55842208862305,
+      "norm_last": 35.602561950683594,
+      "sec_per_step": 4.409496120473138,
+      "stop_reason": "no_improvement",
+      "train_loss_first": 1.3862959742546082,
+      "train_loss_last": 0.24553950627644855
+    },
+    {
+      "best_epoch": 8,
+      "epochs_run": 8,
+      "first_step_pref_arg_max_abs": 5.645752025884576e-05,
+      "heldout_loss": 0.0016503154360136875,
+      "heldout_loss_per_epoch": [
+        0.1749346643906875,
+        0.026157914557684344,
+        0.008155897638130441,
+        0.006293016277570511,
+        0.004854787542173285,
+        0.0017356161508925263,
+        0.001653939229754927,
+        0.0016503154360136875
+      ],
+      "lr": 0.03,
+      "n_steps": 488,
+      "norm_kept": 37.76508331298828,
+      "norm_last": 37.76508331298828,
+      "sec_per_step": 4.405170307208552,
+      "stop_reason": "max_epochs",
+      "train_loss_first": 1.3862994313240051,
+      "train_loss_last": 0.029900000741084416
+    },
+    {
+      "best_epoch": 4,
+      "epochs_run": 5,
+      "first_step_pref_arg_max_abs": 6.561279587913305e-05,
+      "heldout_loss": 0.0018279757690316386,
+      "heldout_loss_per_epoch": [
+        0.05176082661392505,
+        0.02186316252403276,
+        0.013123537806443299,
+        0.0018279757690316386,
+        0.0020616167971466773
+      ],
+      "lr": 0.1,
+      "n_steps": 305,
+      "norm_kept": 47.970970153808594,
+      "norm_last": 51.17017364501953,
+      "sec_per_step": 4.403538690117802,
+      "stop_reason": "no_improvement",
+      "train_loss_first": 1.3862953186035156,
+      "train_loss_last": 0.03605137734363476
+    }
+  ],
+  "max_epochs": 8,
+  "n_heldout_pairs": 98,
+  "n_train_pairs": 483,
+  "seed": 0,
+  "training_gate": {
+    "like_rate": {
+      "closure": 0.09896554072295771,
+      "default": 0.1721635378444651,
+      "min_closure": 0.5,
+      "neologism": 0.4991794815409702,
+      "passed": false,
+      "teacher": 3.476505042044876
+    }
+  },
+  "training_gate_passed": false
+}
