@@ -2,7 +2,9 @@
 
 Status: **MVP scope, reviewed 2026-12-06.** This document is committed before any training run. It fixes the hypotheses, method, and tests before any neologism is trained.
 
-**Amended once after the first training run** (use-like, seed 0). Amendment 1 changes the optimization rule for the short-text run and later runs. It is in §8, with its reason and what was known when it was made.
+**Amended twice after the first training run** (use-like, seed 0). Both amendments are in §8, each with its reason and what was known when it was made.
+- Amendment 1 changes the optimization rule for the short-text run and later runs.
+- Amendment 2 changes the teacher that writes the chosen responses.
 
 Scope, in build order:
 1. **MVP** (this version, shipped first): one concept (use-like), one seed (0), and the minimum controls, on the Gemma-3-1B-IT dictionary.
@@ -40,6 +42,7 @@ RQ5 (steering-vector dictionaries) is planned follow-up.
 | Item | Value |
 | --- | --- |
 | Neologism model | `google/gemma-3-1b-it` at revision `dcc83ea8…` (float32) |
+| Teacher for chosen responses (Amendment 2, §8) | `google/gemma-3-4b-it` at revision `093f9f38…` (float32), run locally. The v1 runs used the 1B model as its own teacher. |
 | Second dictionary (baselines only) | `openai-community/gpt2` at revision `607a30d7…`. Its M2 results are kept but are not in the MVP; GPT-2 returns with the steering work. |
 | Questions | `GAIR/lima` at revision `68958e98…`, read from its JSONL files |
 | Hardware | One Apple M4 Pro laptop, 48 GB, MPS backend. No paid APIs. |
@@ -139,6 +142,7 @@ Code: `pursuit.py` (float64, CPU, single vector) and `pursuit_batched.py` (float
 **Data:**
 - 500 training and 100 held-out questions, one chosen and one rejected response each.
 - Chosen responses come from the local model given the teacher instruction; rejected responses are the model's default answer.
+- That bullet describes the v1 runs. Under Amendment 2 (§8) the chosen responses are written by Gemma-3-4B-IT, and the rejected responses still come from the 1B model.
 - Only training pairs whose chosen response passes the verifier are kept.
 - Held-out questions are 100 drawn from LIMA `test.jsonl` with seed 0.
 - Training questions are 500 drawn from LIMA `train.jsonl` with seed 0, using the first user turn of each conversation.
@@ -268,7 +272,7 @@ Paper: Hewitt et al., arXiv 2510.08506 v1. Each row is checked against the paper
 | Item | Paper | This project | Why |
 | --- | --- | --- | --- |
 | Model | Gemma-3-4B-IT | Gemma-3-1B-IT | Laptop timebox; the 4B rerun is planned follow-up |
-| Chosen responses | A "strong LLM" (not named), given the Table 6 instruction | The same local 1B model, given the same instruction | No paid APIs. A teacher gate checks that the instruction moves the verifier. |
+| Chosen responses | A "strong LLM" (not named), given the Table 6 instruction | v1 runs: the same local 1B model, given the same instruction. Amendment 2 (§8): a local Gemma-3-4B-IT, given the same instruction. | No paid APIs. A teacher gate checks that the instruction moves the verifier. The 1B self-teacher followed the instructions only weakly in both v1 runs. |
 | Rejected responses | The model's default behavior (sampling not stated) | Default answer, greedy | Determinism |
 | Data size | 700 LIMA questions × 3 samples (2,100) | 500 training + 100 held-out questions, 1 sample each | Timebox |
 | Concepts | 7 single concepts (Table 6); no short+like compound | MVP: use-like, seed 0 (short-text fallback). Full P0: short-text, single-sentence, use-like, plus a short-text+use-like compound, three seeds; long-text as replacement. | Timebox. The compound tests RQ2's "more tokens" prediction. |
@@ -363,3 +367,34 @@ Numbering continues from §7.
 13. **Short-text data filter:** a pair is kept when the chosen word count is at most half the word count of its own rejected response. The share kept is reported.
 14. **Short-text teacher gate:** read on the capped responses as they are. The number of default responses that hit the 200-token cap is recorded.
 15. **Short-text runs once** under these rules.
+
+### Amendment 2 (2026-12-06): chosen responses from a Gemma-3-4B-IT teacher
+
+- **When:** after both v1 runs and before any new data is generated. "v1" means the use-like and short-text runs in which the 1B model was its own teacher. Decided by Brian.
+- **What was known:** the v1 results in `docs/milestone_reports/M3.md`. use-like passed the teacher gate and failed the training gate. short-text failed the teacher gate and was not trained.
+- **Reason:** the teacher-gate evidence from both v1 runs. The 1B model follows the Table 6 instructions only weakly when it is its own teacher.
+  - **use-like** (`results/gen-data/use-like-gemma-3-1b-it/metrics.json`): the held-out teacher mean is 1.214 "like" per 100 words against a default mean of 0.172. The gate passed on the ratio (7.05), but the gain is about one "like" per 100 words, and 28 of 100 held-out teacher responses contain no "like".
+  - **short-text** (`results/gen-data/short-text-gemma-3-1b-it/metrics.json`): the held-out teacher mean is 94.20 words against a default mean of 133.34. That is a ratio of 0.706 where the gate needs at most 0.5, and 56 of 100 held-out teacher responses still hit the 200-token cap.
+
+**Rule.** Chosen responses are written by `google/gemma-3-4b-it`, using the same Table 6 instructions.
+
+**Unchanged:** the student (Gemma-3-1B-IT), the rejected responses, the gates, the thresholds, the filters, β, the data size, and Amendment 1.
+
+**Protocol:**
+
+1. **Step 1:** run only the teacher gate, for use-like and for short-text, on the 100 held-out questions with the 4B teacher. Both numbers are reported before any training data is generated.
+2. **If a concept passes:** proceed in the registered order (use-like first, short-text as the fallback), with at most one training run per concept.
+3. **If neither passes:** stop. The MVP is reported as a negative result at M3, with no further protocol changes for the form version.
+
+**v1 results** for both concepts stay in the report as they are.
+
+**Implementation reading.** The amendment leaves the details below open. They were fixed before any new data was generated.
+
+- The 4B model runs locally on the same laptop, from the Hugging Face Hub at revision `093f9f388b31de276ce2de164bdc2081324b9767`, in float32 on MPS. No paid API is used, so §3.1's hardware line still holds.
+- The 4B checkpoint is multimodal. Only its text path is used.
+- The teacher prompt and decoding are unchanged: `{question} {instruction}` in the user turn of the chat template, greedy, capped at 200 new tokens.
+- The 4B and 1B tokenizers have the same vocabulary and produce the same chat-template token ids for a text-only turn (checked at the pinned revisions). The student therefore uses the teacher's response token ids as they are. The code checks that the vocabularies match and stops if they do not.
+- Rejected responses are the cached 1B default responses of the v1 runs: same questions, same model, same cap.
+- Results from the 4B teacher go to new directories whose names include the teacher. The v1 result directories are not overwritten.
+- "Registered order": use-like trains if it passes the teacher gate. short-text trains only if it passed the teacher gate and use-like failed a gate.
+- The time check times teacher generations on the 4B model.
