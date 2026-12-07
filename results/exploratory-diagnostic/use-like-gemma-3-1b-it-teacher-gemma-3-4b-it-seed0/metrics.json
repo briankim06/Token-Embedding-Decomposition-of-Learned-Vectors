@@ -1,0 +1,93 @@
+{
+  "a_margin_split": {
+    "beta": 0.1,
+    "heldout_loss_in_run_metrics": 0.0016503154360136875,
+    "heldout_loss_recomputed": 0.0016502999056587173,
+    "mean_chosen_part": 170.9282604918188,
+    "mean_chosen_part_per_token": 0.8742104991310725,
+    "mean_chosen_tokens": 195.1734693877551,
+    "mean_margin_change": 170.29522357668196,
+    "mean_rejected_part": -0.6330369151368433,
+    "mean_rejected_part_per_token": 0.031101186513879813,
+    "mean_rejected_tokens": 195.24489795918367,
+    "median_chosen_part": 161.87415313720703,
+    "median_margin_change": 160.5374412536621,
+    "median_rejected_part": 8.584593296051025,
+    "n_pairs": 98,
+    "pairs_with_chosen_logp_up": 98,
+    "pairs_with_rejected_logp_down": 58,
+    "share_from_chosen": 1.003717291077467,
+    "share_from_rejected": -0.003717291077466974
+  },
+  "b_like_probability": {
+    "init": {
+      "mean_of_response_means": 0.13882185518741608,
+      "mean_p_any_like_token": 0.15310631692409515,
+      "mean_p_teacher_token": 0.15308387577533722,
+      "mean_p_teacher_token_other_positions": 0.6036128401756287,
+      "median_p_teacher_token": 8.241100886152708e-07,
+      "share_teacher_token_is_top1": 0.16143497757847533
+    },
+    "like_token_strings": [
+      "\u2581like",
+      "like",
+      "\u2581Like",
+      "Like",
+      "\u2581LIKE",
+      "LIKE"
+    ],
+    "n_positions": 446,
+    "n_responses_with_like": 99,
+    "teacher_tokens_at_positions": {
+      "Like": 10,
+      "like": 238,
+      "\u2581Like": 21,
+      "\u2581like": 177
+    },
+    "trained": {
+      "mean_of_response_means": 0.18341657519340515,
+      "mean_p_any_like_token": 0.2049380987882614,
+      "mean_p_teacher_token": 0.20480267703533173,
+      "mean_p_teacher_token_other_positions": 0.6034227609634399,
+      "median_p_teacher_token": 0.002138040028512478,
+      "share_teacher_token_is_top1": 0.21300448430493274
+    },
+    "verifier_like_count": 446
+  },
+  "c_sampling": {
+    "default_prompt": {
+      "mean_like_rate": 0.1839178644035681,
+      "median_like_rate": 0.0,
+      "n_responses": 100,
+      "responses_without_like": 80
+    },
+    "difference_95_interval": [
+      0.2511527135578496,
+      0.5597367894356035
+    ],
+    "difference_trained_minus_default": 0.4022042771536071,
+    "greedy_for_reference": {
+      "default": 0.1721635378444651,
+      "neologism": 0.4991794815409702,
+      "teacher": 3.476505042044876
+    },
+    "samples_per_question": 1,
+    "seed": 0,
+    "temperature": 1.0,
+    "trained_vector": {
+      "mean_like_rate": 0.5861221415571752,
+      "median_like_rate": 0.0,
+      "n_responses": 100,
+      "responses_without_like": 52
+    },
+    "truncation": "none (top_k off, top_p 1.0)"
+  },
+  "concept": "use-like",
+  "device": "mps",
+  "exploratory": true,
+  "label": "exploratory; decided after the gate results; changes no gate result",
+  "n_heldout_questions": 100,
+  "run": "use-like-gemma-3-1b-it-teacher-gemma-3-4b-it-seed0",
+  "seed": 0,
+  "training_gate_passed": false
+}

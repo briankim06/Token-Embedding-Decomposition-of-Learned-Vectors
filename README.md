@@ -14,7 +14,12 @@ Every number is in `docs/milestone_reports/M3.md`; the method and its two amendm
 - **Amendment 2** (`docs/design.md` §8): a Gemma-3-4B-IT teacher wrote the chosen responses.
   use-like passed the teacher gate and again failed the training gate (closure 0.099, needs 0.5).
   short-text failed the teacher gate again.
-- M4 (decomposition and plug-in) and M5 (writeup) have not started. No trained vector qualifies for M4.
+- M4's plug-in evaluation is skipped, since no trained vector qualifies. M5 (the one-page writeup of M1 to M3
+  and the negative result) has not started.
+- **Exploratory analyses**, run after the gate results and labelled as such (`results/exploratory-*/`): both
+  failed use-like deltas fall below the main null band when decomposed over tokens, and a diagnostic on the
+  second vector shows the loss fell because the teacher's responses became more likely by under one nat per
+  token, while sampled text changed as little as greedy text.
 
 The code was built with Claude Code from a written spec (summarized in `docs/design.md`, added before M3).
 
