@@ -108,6 +108,6 @@ def test_time_projection_counts_mvp_m3_work():
     assert p["n_steps"] == 5 * 8 * 63
     assert p["n_pair_forwards"] == 600 + 5 * 8 * 100
     assert p["projected_seconds"] == pytest.approx(1300 * 2.0 + 2520 * 3.0 + 4600 * 0.5)
-    assert p["halve_training_set"] is False
+    assert p["halve_training_set"] is False and p["over_limit"] is False
     p2 = data.project_time(20.0, 3.0, 0.5, 500, 100, 5, 8, 8, limit_hours=4.0)
-    assert p2["halve_training_set"] is True
+    assert p2["halve_training_set"] is True and p2["over_limit"] is True

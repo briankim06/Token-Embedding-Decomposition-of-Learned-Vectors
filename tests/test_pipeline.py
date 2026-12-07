@@ -46,6 +46,53 @@ def test_the_config_names_the_amendment_2_teacher():
     assert len(cfg["teacher"]["revision"]) == 40 and cfg["teacher"]["dtype"] == "float32"
     assert cfg["model_id"] == "google/gemma-3-1b-it"  # the student is unchanged
     assert cfg["smoke"]["teacher"] is None  # smoke runs never load the 4B model
+    # Amendment 2 fixes the data size: the 4-hour halving rule is waived.
+    assert cfg["n_train_questions"] == 500 and cfg["timecheck"]["halve_if_over_limit"] is False
+
+
+def _timecheck_file(root, over_limit, hours):
+    cfg = {"model_id": "google/gemma-3-1b-it", "n_train_questions": 500}
+    path = root / "timecheck" / pipeline._slug(cfg, "use-like") / "metrics.json"
+    path.parent.mkdir(parents=True)
+    proj = {"over_limit": over_limit, "projected_hours": hours, "limit_hours": 4.0}
+    path.write_text(json.dumps({"projection": proj}))
+    return cfg
+
+
+def test_training_set_is_halved_when_the_projection_is_over_the_limit(tmp_path):
+    cfg = _timecheck_file(tmp_path, over_limit=True, hours=5.0)
+    out = pipeline._apply_timecheck({**cfg, "timecheck": {}}, "use-like", tmp_path)
+    assert out["n_train_questions"] == 250 and out["training_set_halved"] is True
+    assert out["timecheck_result"] == {
+        "projected_hours": 5.0,
+        "limit_hours": 4.0,
+        "over_limit": True,
+        "halving_waived": False,
+    }
+
+
+def test_waiver_keeps_every_training_question_and_records_the_projection(tmp_path):
+    """Decision 2026-12-06: Amendment 2 fixes the data size, so the 4-hour rule is waived."""
+    cfg = _timecheck_file(tmp_path, over_limit=True, hours=5.0)
+    waived = {**cfg, "timecheck": {"halve_if_over_limit": False}}
+    out = pipeline._apply_timecheck(waived, "use-like", tmp_path)
+    assert out["n_train_questions"] == 500 and out["training_set_halved"] is False
+    assert out["timecheck_result"]["halving_waived"] is True
+    assert out["timecheck_result"]["projected_hours"] == 5.0
+
+
+def test_no_waiver_is_recorded_when_the_projection_is_under_the_limit(tmp_path):
+    cfg = _timecheck_file(tmp_path, over_limit=False, hours=3.0)
+    waived = {**cfg, "timecheck": {"halve_if_over_limit": False}}
+    out = pipeline._apply_timecheck(waived, "use-like", tmp_path)
+    assert out["n_train_questions"] == 500 and out["training_set_halved"] is False
+    assert out["timecheck_result"]["halving_waived"] is False
+
+
+def test_gen_data_needs_a_time_check_first(tmp_path):
+    cfg = {"model_id": "google/gemma-3-1b-it", "n_train_questions": 500, "timecheck": {}}
+    with pytest.raises(FileNotFoundError):
+        pipeline._apply_timecheck(cfg, "use-like", tmp_path)
 
 
 def test_teacher_gate_smoke_touches_heldout_questions_only(tmp_path, gemma_model):

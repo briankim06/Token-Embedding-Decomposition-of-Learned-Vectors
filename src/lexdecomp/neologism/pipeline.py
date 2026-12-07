@@ -238,6 +238,10 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
         cfg["timecheck"]["limit_hours"],
         sec_per_teacher_generation=sec_teacher_gen,
     )
+    # The rule halves the training set when the projection is over the limit; a config
+    # can waive it, and then the projection is recorded and the data size is kept.
+    proj["halving_waived"] = proj["over_limit"] and _halving_waived(cfg)
+    proj["halve_training_set"] = proj["over_limit"] and not proj["halving_waived"]
     metrics = {
         "device": dev,
         "teacher_model_id": t_spec["model_id"],
@@ -253,8 +257,9 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
     run_dir = root / "timecheck" / _slug(cfg, concept)
     _write(run_dir, cfg, metrics, cfg["data_seed"], start)
     print(
-        f"projected MVP M3 hours {proj['projected_hours']:.2f}; "
-        f"halve training set: {proj['halve_training_set']}"
+        f"projected MVP M3 hours {proj['projected_hours']:.2f} (limit {proj['limit_hours']}); "
+        f"over limit: {proj['over_limit']}; halve training set: {proj['halve_training_set']}; "
+        f"halving waived: {proj['halving_waived']}"
     )
     return run_dir
 
@@ -262,16 +267,34 @@ def run_timecheck(cfg: dict, concept: str, root: Path) -> Path:
 # --- gen-data ----------------------------------------------------------------------------
 
 
+def _halving_waived(cfg: dict) -> bool:
+    """True when the config waives the halve-if-over-the-limit rule (design.md §8,
+    decision 18: Amendment 2 fixes the data size)."""
+    return not cfg["timecheck"].get("halve_if_over_limit", True)
+
+
 def _apply_timecheck(cfg: dict, concept: str, root: Path) -> dict:
-    """Halve n_train_questions if the time check says so (non-smoke runs need one)."""
+    """Halve n_train_questions if the time check projected more than the limit, unless
+    the config waives that rule. Non-smoke runs need a time check; its projection is
+    recorded either way."""
     if cfg.get("is_smoke"):
-        return {**cfg, "training_set_halved": False}
+        return {**cfg, "training_set_halved": False, "timecheck_result": None}
     path = root / "timecheck" / _slug(cfg, concept) / "metrics.json"
     if not path.exists():
         raise FileNotFoundError(f"run `lexdecomp timecheck` first: {path} is missing")
-    halve = json.loads(path.read_text())["projection"]["halve_training_set"]
+    proj = json.loads(path.read_text())["projection"]
+    # Time checks written before the waiver existed have only "halve_training_set".
+    over = bool(proj.get("over_limit", proj.get("halve_training_set")))
+    waived = over and _halving_waived(cfg)
+    halve = over and not waived
     n = cfg["n_train_questions"] // 2 if halve else cfg["n_train_questions"]
-    return {**cfg, "n_train_questions": n, "training_set_halved": halve}
+    result = {
+        "projected_hours": proj["projected_hours"],
+        "limit_hours": proj["limit_hours"],
+        "over_limit": over,
+        "halving_waived": waived,
+    }
+    return {**cfg, "n_train_questions": n, "training_set_halved": halve, "timecheck_result": result}
 
 
 def _response_rows(cfg: dict, c: dict, model, tok, teacher, items) -> list[dict]:
@@ -383,6 +406,7 @@ def run_gen_data(cfg: dict, concept: str, root: Path) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
     metrics = _data_metrics(cfg, dev, teacher[2])
     metrics["training_set_halved"] = cfg["training_set_halved"]
+    metrics["timecheck"] = cfg["timecheck_result"]
     for split, items in _questions(cfg).items():
         rows = _response_rows(cfg, c, model, tok, teacher, items)
         _jsonl(run_dir / f"{split}.jsonl", rows)

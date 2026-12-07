@@ -52,6 +52,9 @@ timecheck:
   n: 20                             # 20 teacher + 20 default generations are timed, per model
   n_steps: 20
   limit_hours: 4.0                  # projection covers MVP M3 only (decision 2026-12-06)
+  # Waived (decision 2026-12-06, design.md §8 item 18): Amendment 2 fixes the data size, so
+  # every training question is kept whatever the projection. The projection is recorded.
+  halve_if_over_limit: false
 smoke:
   teacher: null                     # smoke runs never load the 4B model: the student teaches itself
   n_train_questions: 8

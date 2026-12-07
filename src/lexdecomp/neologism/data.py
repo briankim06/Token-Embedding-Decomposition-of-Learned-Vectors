@@ -125,7 +125,8 @@ def project_time(
         + n_steps * sec_per_step
         + n_fwd * sec_per_pair_forward
     )
+    over = bool(total > limit_hours * 3600)
     return {"n_generations": n_gen, "n_teacher_generations": n_teacher, "n_steps": n_steps,
             "n_pair_forwards": n_fwd, "projected_seconds": total,
             "projected_hours": total / 3600, "limit_hours": limit_hours,
-            "halve_training_set": bool(total > limit_hours * 3600)}  # fmt: skip
+            "over_limit": over, "halve_training_set": over}  # fmt: skip
