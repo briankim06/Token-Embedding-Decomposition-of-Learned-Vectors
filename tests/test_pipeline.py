@@ -188,6 +188,25 @@ def test_m3_commands_smoke(tmp_path, gemma_model):
     heldout = (run / "neologism_heldout.jsonl").read_text().splitlines()
     assert len(heldout) == 4
 
+    # The exploratory diagnostic reads the run and changes nothing in it.
+    before = (run / "metrics.json").read_text()
+    assert cli.main(["diagnose", "--run", str(run)]) == 0
+    assert (run / "metrics.json").read_text() == before
+    d = json.loads((tmp_path / "exploratory-diagnostic" / run.name / "metrics.json").read_text())
+    assert d["exploratory"] is True and d["label"].startswith("exploratory")
+    a, b, c = d["a_margin_split"], d["b_like_probability"], d["c_sampling"]
+    assert a["n_pairs"] == m["n_heldout_pairs"]
+    assert a["mean_chosen_part"] + a["mean_rejected_part"] == pytest.approx(
+        a["mean_margin_change"], abs=1e-6
+    )
+    assert a["heldout_loss_recomputed"] == pytest.approx(m["chosen_heldout_loss"], abs=1e-3)
+    assert {"init", "trained", "n_positions", "like_token_strings"} <= set(b)
+    assert b["n_positions"] <= b["verifier_like_count"] + 1
+    assert c["temperature"] == 1.0 and c["samples_per_question"] == 1
+    assert c["trained_vector"]["n_responses"] == c["default_prompt"]["n_responses"] == 4
+    sampled = (tmp_path / "exploratory-diagnostic" / run.name / "sampled.jsonl").read_text()
+    assert len(sampled.splitlines()) == 4
+
 
 def test_short_text_gen_data_smoke(tmp_path, gemma_model):
     """The word_count filter and the capped-response teacher gate run through gen-data."""

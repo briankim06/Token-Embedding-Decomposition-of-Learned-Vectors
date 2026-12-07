@@ -41,13 +41,17 @@ uv run lexdecomp teacher-gate --config configs/neologism_gemma1b.yaml --concept 
 uv run lexdecomp timecheck    --config configs/neologism_gemma1b.yaml --concept use-like
 uv run lexdecomp gen-data     --config configs/neologism_gemma1b.yaml --concept use-like
 uv run lexdecomp train        --config configs/neologism_gemma1b.yaml --concept use-like --seed 0
-uv run lexdecomp decompose    --run results/neologism/<run_id> --method omp
+uv run lexdecomp decompose    --run results/neologism/<run_id> --method omp --exploratory
+uv run lexdecomp diagnose     --run results/neologism/<run_id>
 uv run lexdecomp plugin       --config configs/plugin.yaml --concept use-like
 uv run lexdecomp figures
 ```
 
-Every command accepts `--smoke`. The commands from `dictionary` to `train` are implemented and write
-under `results/`. `decompose`, `plugin` and `figures` are stubs that exit with code 3.
+Every command accepts `--smoke`. The commands from `dictionary` to `diagnose` are implemented and write
+under `results/`. `plugin` and `figures` are stubs that exit with code 3.
+
+`decompose` refuses a run that failed its training gate unless `--exploratory` is given. Its output and
+the output of `diagnose` go to `results/exploratory-*/` and are labelled exploratory.
 
 ## Known limitations
 

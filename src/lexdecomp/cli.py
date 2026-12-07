@@ -25,7 +25,11 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "teacher-gate": ("Teacher gate on the held-out questions only (no training data)", "M3"),
     "gen-data": ("Generate teacher/default responses for a concept", "M3"),
     "train": ("Train one neologism vector", "M3"),
-    "decompose": ("Decompose a trained neologism vector", "M4"),
+    "decompose": (
+        "Decompose a trained neologism vector's delta; compare with the null bands",
+        "M4",
+    ),
+    "diagnose": ("Exploratory loss-versus-behavior diagnostic on a trained vector", "M3"),
     "plugin": ("Plug-in behavioral evaluation", "M4"),
     "figures": ("Build every figure and table from results/", "M5"),
 }
@@ -55,6 +59,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("decompose")
     p.add_argument("--run", required=True, help="results/neologism/<run_id>")
     p.add_argument("--method", choices=("mp", "omp"), default="omp")
+    p.add_argument("--config", default="configs/nulls.yaml", help="dictionary and null settings")
+    p.add_argument(
+        "--exploratory",
+        action="store_true",
+        help="allow a run that failed its training gate; the output is labelled exploratory",
+    )
+    p.add_argument("--out-dir", help="results root (default: results/)")
+    p = add("diagnose")
+    p.add_argument("--run", required=True, help="results/neologism/<run_id>")
+    p.add_argument("--out-dir", help="results root (default: the root that holds the run)")
     add("figures")
     return parser
 
@@ -92,10 +106,39 @@ def _neologism(args: argparse.Namespace) -> int:
     return main_neologism(args.command, cfg, args.concept, seed, args.out_dir)
 
 
+def _decompose(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from lexdecomp.decompose import run_decompose
+    from lexdecomp.runs import RESULTS_DIR
+
+    cfg = load_config(args.config)
+    if args.smoke:
+        cfg = apply_smoke(cfg)
+    root = Path(args.out_dir) if args.out_dir else RESULTS_DIR
+    try:
+        out = run_decompose(Path(args.run), args.method, cfg, root, args.exploratory)
+    except ValueError as err:
+        print(f"lexdecomp decompose: {err}", file=sys.stderr)
+        return 2
+    print(f"wrote {out}")
+    return 0
+
+
+def _diagnose(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from lexdecomp.neologism.diagnostic import run_diagnostic
+
+    print(f"wrote {run_diagnostic(Path(args.run), args.out_dir)}")
+    return 0
+
+
 HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = (
     {name: _not_implemented for name in COMMANDS}
     | {name: _experiment for name in ("dictionary", "synthetic", "nulls", "duplicates")}
     | {name: _neologism for name in ("timecheck", "teacher-gate", "gen-data", "train")}
+    | {"decompose": _decompose, "diagnose": _diagnose}
 )
 
 

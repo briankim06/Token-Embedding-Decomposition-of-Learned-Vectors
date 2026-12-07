@@ -40,12 +40,16 @@ def _release_cache(model) -> None:
         torch.mps.empty_cache()
 
 
-def response_logprobs(model, prompts, responses, vector, placeholder_id: int) -> torch.Tensor:
-    """Sum of log p(response token | prefix) over response positions, one value per row.
+def _response_logp(model, prompts, responses, vector, placeholder_id: int):
+    """Log-softmax over the vocabulary at every position that predicts a response token.
 
     Sequences prompt + response are right-padded. The backbone runs on spliced input
     embeddings; the output head is applied only at the positions that predict a
     response token (position len(prompt) - 1 + j predicts response[j]).
+
+    Returns (logp, rows, targets): logp is (total response tokens, vocab), rows gives the
+    sequence each entry belongs to, and targets the response token at that position.
+    Entries are ordered by sequence, then by position in the response.
     """
     dev = next(model.parameters()).device
     seqs = [list(p) + list(r) for p, r in zip(prompts, responses, strict=True)]
@@ -69,8 +73,40 @@ def response_logprobs(model, prompts, responses, vector, placeholder_id: int) ->
     cap = getattr(model.config, "final_logit_softcapping", None)
     if cap:
         logits = torch.tanh(logits / cap) * cap
-    tok_logp = logits.log_softmax(-1).gather(1, torch.tensor(targets, device=dev)[:, None])[:, 0]
-    return torch.zeros(len(seqs), device=dev, dtype=tok_logp.dtype).index_add(0, rows_t, tok_logp)
+    return logits.log_softmax(-1), rows_t, torch.tensor(targets, device=dev)
+
+
+def response_logprobs(model, prompts, responses, vector, placeholder_id: int) -> torch.Tensor:
+    """Sum of log p(response token | prefix) over response positions, one value per row."""
+    logp, rows_t, targets_t = _response_logp(model, prompts, responses, vector, placeholder_id)
+    tok_logp = logp.gather(1, targets_t[:, None])[:, 0]
+    out = torch.zeros(len(prompts), device=logp.device, dtype=tok_logp.dtype)
+    return out.index_add(0, rows_t, tok_logp)
+
+
+@torch.no_grad()
+def response_token_stats(
+    model, prompts, responses, vector, placeholder_id: int, group_ids=()
+) -> list[dict]:
+    """Per-token view of the same forward pass, one dict of NumPy arrays per row:
+
+    - ``logp``: log p(response[j] | prefix) for every response token j
+    - ``top1``: whether response[j] is the most probable token at its position
+    - ``group_p``: total probability of the tokens in ``group_ids`` at each position
+      (zeros if ``group_ids`` is empty)
+    """
+    logp, rows_t, targets_t = _response_logp(model, prompts, responses, vector, placeholder_id)
+    tok = logp.gather(1, targets_t[:, None])[:, 0]
+    top1 = logp.argmax(-1) == targets_t
+    if len(group_ids):
+        group = logp[:, torch.tensor(list(group_ids), device=logp.device)].exp().sum(-1)
+    else:
+        group = torch.zeros_like(tok)
+    tok, top1, group, rows = (t.cpu().numpy() for t in (tok, top1, group, rows_t))
+    return [
+        {"logp": tok[rows == i], "top1": top1[rows == i], "group_p": group[rows == i]}
+        for i in range(len(prompts))
+    ]
 
 
 def apo_up(logp_c, logp_r, ref_c, ref_r, beta: float):

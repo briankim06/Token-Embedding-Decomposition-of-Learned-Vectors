@@ -104,8 +104,9 @@ def generate(
     placeholder_id: int | None = None,
     pad_id: int = 0,
     from_token_ids: bool = False,
+    temperature: float | None = None,
 ) -> list[list[int]]:
-    """Greedy responses (token ids) for each prompt, in input order.
+    """Responses (token ids) for each prompt, in input order; greedy unless sampled.
 
     Prompts are left-padded and batched in order of length. Each response is cut after
     its first stop token; the stop token is kept. With ``vector``, every placeholder
@@ -115,9 +116,17 @@ def generate(
     ``from_token_ids`` it runs on the token ids themselves, which needs no splicing and
     cannot take a vector. A separate teacher uses that path (design.md Amendment 2): the
     multimodal Gemma-3-4B class does not generate from input embeddings.
+
+    With ``temperature`` the responses are sampled instead: plain ancestral sampling at
+    that temperature, with top-k and top-p truncation switched off. Seed torch first.
+    Only the exploratory diagnostic uses this; every gate uses greedy decoding.
     """
     if from_token_ids and vector is not None:
         raise ValueError("from_token_ids cannot be combined with a spliced vector")
+    if temperature is None:
+        decoding = {"do_sample": False, "top_k": None, "top_p": None}
+    else:
+        decoding = {"do_sample": True, "temperature": temperature, "top_k": 0, "top_p": 1.0}
     dev = _device(model)
     stops = stop_ids(model)
     if vector is not None:
@@ -141,11 +150,9 @@ def generate(
             **inputs,
             attention_mask=mask,
             max_new_tokens=max_new_tokens,
-            do_sample=False,
-            top_k=None,
-            top_p=None,
             pad_token_id=pad_id,
             eos_token_id=stops,
+            **decoding,
         )
         for r, i in enumerate(idx):
             # With input_ids the output starts with the (padded) prompt; drop it.
