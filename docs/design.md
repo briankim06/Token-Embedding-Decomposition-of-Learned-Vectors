@@ -2,6 +2,8 @@
 
 Status: **MVP scope, reviewed 2026-12-06.** This document is committed before any training run. It fixes the hypotheses, method, and tests before any neologism is trained.
 
+**Amended once after the first training run** (use-like, seed 0). Amendment 1 changes the optimization rule for the short-text run and later runs. It is in §8, with its reason and what was known when it was made.
+
 Scope, in build order:
 1. **MVP** (this version, shipped first): one concept (use-like), one seed (0), and the minimum controls, on the Gemma-3-1B-IT dictionary.
 2. **Full P0**, which resumes after the MVP: four concepts, three seeds, and all controls. Its parts are marked **(full P0)** below.
@@ -118,6 +120,7 @@ Code: `pursuit.py` (float64, CPU, single vector) and `pursuit_batched.py` (float
 **MVP:**
 - The concept is **use-like** only, with seed 0.
 - **Fallback:** if use-like fails the teacher gate or the training gate, the failure is reported and short-text runs once, through its own gates. Nothing is retuned.
+- **Amendment 1 (§8)** was made after use-like failed the training gate. It changes the optimization rule before the short-text run. use-like is not rerun.
 
 **(full P0)** All rows below, with three seeds each.
 
@@ -155,6 +158,7 @@ Code: `pursuit.py` (float64, CPU, single vector) and `pursuit_batched.py` (float
 **Optimization** (the spec's assumed defaults, because the paper gives none):
 - Adam without weight decay, batch size 8, 2 epochs, float32.
 - Learning rate from {1e-3, 3e-3, 1e-2}, chosen by held-out loss on seed 0. The MVP runs this three-value sweep. **(full P0)** The chosen rate is reused for seeds 1 and 2.
+- The two bullets above are the rule the use-like run used. From the short-text run on, Amendment 1 (§8) replaces the 2-epoch budget and the fixed grid.
 
 **Gates** (thresholds fixed by the spec):
 - **Time check:** time 20 training steps and 20 generations. If the projected P0 total exceeds 4 hours, halve the training set and report it.
@@ -270,7 +274,7 @@ Paper: Hewitt et al., arXiv 2510.08506 v1. Each row is checked against the paper
 | Concepts | 7 single concepts (Table 6); no short+like compound | MVP: use-like, seed 0 (short-text fallback). Full P0: short-text, single-sentence, use-like, plus a short-text+use-like compound, three seeds; long-text as replacement. | Timebox. The compound tests RQ2's "more tokens" prediction. |
 | Loss | APO-up, Eq. 2 adds the reference log-ratio; β not given | APO-up with the reference subtracted (standard DPO), β = 0.1 | The printed `+` is taken as a typo; β is a project choice |
 | Norm control | Hinge 0.1 × max(‖e‖ − 1, 0), only in multi-template runs (App. A.6) | No hinge; norm logged every step | Matches the paper's main recipe |
-| Optimizer, LR, steps, batch | Not given | Adam, batch 8, 2 epochs, LR from {1e-3, 3e-3, 1e-2} by held-out loss on seed 0 | Spec defaults |
+| Optimizer, LR, steps, batch | Not given | Adam, batch 8. use-like run: 2 epochs, LR from {1e-3, 3e-3, 1e-2} by held-out loss on seed 0. From the short-text run on: Amendment 1 (§8), with the grid extended up to 1e-1 and early stopping within 8 epochs. | Spec defaults, then Amendment 1 |
 | Placeholder | A new tilde word (e.g. `~like`), not in the vocabulary | The existing unused token `<unused0>`, spliced; no vocabulary resize | No resizing; the output vocabulary is unchanged, as in the paper |
 | Retention metric | (x − base) / (training data − base) | Primary: neologism-relative R(k). Second column: teacher-relative R_teacher(k), this project's equivalent of the paper's formula. | The decomposition's question is how much of the vector's behavior survives |
 | Decoding | Greedy stated only for §6 references | Greedy everywhere | Determinism |
@@ -316,3 +320,46 @@ MVP decisions:
 9. **Milestones:** the MVP reuses M3 (training), M4 (decomposition and plug-in), and M5 (writeup).
 10. **Fallback:** if use-like fails the teacher gate or the training gate, short-text runs once (§3.6).
 11. **Writeup figures:** FVE over the null band, and retention; the recall result goes in one sentence (§3.8).
+
+## 8. Amendments (after the first training run)
+
+§1 to §7 were fixed before any neologism was trained. Changes made after that point are listed here, each with its date, what was known when it was made, and its reason.
+
+### Amendment 1 (2026-12-06): learning-rate grid extension and early stopping
+
+- **When:** after the use-like seed-0 run and before any short-text run. Decided by Brian.
+- **What was known:** the use-like results in `results/neologism/use-like-gemma-3-1b-it-seed0/metrics.json`. use-like passed the teacher gate and failed the training gate, with closure 0.223 against a threshold of 0.5.
+- **Reason:** the best learning rate was at the edge of the grid, and the loss was still falling at epoch 2.
+  - Held-out loss was 0.935, 0.630 and 0.140 at 1e-3, 3e-3 and 1e-2, so the selected rate was the largest in the grid.
+  - At 1e-2 the mean training loss was 0.823 in epoch 1 and 0.373 in epoch 2 (`lr0.01_loss.npy` in the same directory).
+
+**Rule.** It replaces the 2-epoch budget and the fixed three-value grid of §3.6.
+
+1. **Grid extension:** train every rate in {1e-3, 3e-3, 1e-2}. If the selected rate is the largest in the grid, add 3e-2. If the selected rate is again the largest, add 1e-1. Stop when the best rate is interior or the grid ends.
+2. **Stopping:** train until the held-out loss has not improved for one epoch, with a maximum of 8 epochs.
+3. **Selection** stays on held-out loss.
+
+**Unchanged:** the gates, their thresholds, β, and the data size.
+
+**Scope:**
+- The rule applies to the short-text fallback run and to every later training run.
+- use-like is not rerun. It stays recorded as failed at the training gate, under the original rule (2 epochs, three rates).
+- The use-like and short-text results therefore come from different optimization rules. Any text that puts them side by side says so.
+
+**Implementation reading.** The amendment leaves the details below open. They were fixed before the short-text run.
+
+- The held-out loss is computed after every epoch, on the same filtered held-out pairs that selection used before.
+- "Not improved" means the epoch's held-out loss is not strictly below the lowest held-out loss of the earlier epochs. A non-finite loss counts as not improved.
+- Each learning rate keeps the vector from its lowest-loss epoch. That loss is the rate's score, and the rate with the lowest score is selected.
+- "Interior" means the selected rate is not the largest rate tried. If the selected rate is still the largest after 1e-1 is added, it is used and the report says the grid ended at its edge.
+- The time check projects the upper bound: five rates, 8 epochs each, and a held-out loss pass after every epoch. The 4-hour limit is unchanged.
+- **(full P0)** Seeds 1 and 2 reuse seed 0's selected rate and apply the same stopping rule.
+
+### Decisions recorded with Amendment 1 (2026-12-06)
+
+Numbering continues from §7.
+
+12. **use-like** is recorded as failed at the training gate and is not rerun.
+13. **Short-text data filter:** a pair is kept when the chosen word count is at most half the word count of its own rejected response. The share kept is reported.
+14. **Short-text teacher gate:** read on the capped responses as they are. The number of default responses that hit the 200-token cap is recorded.
+15. **Short-text runs once** under these rules.
