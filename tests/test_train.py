@@ -219,6 +219,26 @@ def test_epoch_eval_sees_the_current_vector(tiny_model):
     assert np.array_equal(seen[1], out["vector"])
 
 
+def test_cached_memory_is_released_after_every_step_and_eval_batch(tiny_model, monkeypatch):
+    """The MPS buffer pool grew until a real run stalled (M3 report, 2026-12-06), so
+    the cache is released once per training step and once per no-gradient batch."""
+    calls = []
+    monkeypatch.setattr(train, "_release_cache", lambda model: calls.append(1))
+    pairs = _pairs(n=8)
+    x = _x_init(tiny_model)
+    train.reference_logprobs(tiny_model, pairs, x, PH, batch_size=3)
+    assert len(calls) == 3  # batches of 3, 3 and 2 pairs
+    ref = train.reference_logprobs(tiny_model, pairs, x, PH, batch_size=8)
+    calls.clear()
+    out = train.train_vector(
+        tiny_model, pairs, ref, x, PH, lr=1e-2, beta=0.1, batch_size=4, epochs=3, seed=0
+    )
+    assert len(calls) == len(out["loss"]) == 6
+    calls.clear()
+    train.eval_loss(tiny_model, pairs, ref, out["vector"], PH, beta=0.1, batch_size=4)
+    assert len(calls) == 2
+
+
 def _fake_runs(scores):
     """run_lr that looks up a score per rate and records the order of calls."""
     calls = []

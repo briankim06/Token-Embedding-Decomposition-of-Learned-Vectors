@@ -28,6 +28,18 @@ def _as_vector(model, v) -> torch.Tensor:
     return torch.as_tensor(np.asarray(v) if not torch.is_tensor(v) else v).to(p.device, p.dtype)
 
 
+def _release_cache(model) -> None:
+    """Return cached MPS buffers to the system; a no-op on other devices.
+
+    Batches differ in sequence length, and the MPS allocator keeps freed buffers in a
+    pool that is not released on its own. Over about 800 training steps that pool grew
+    to 39 GB on a 48 GB machine and the run stalled in swap (M3 report, 2026-12-06).
+    Releasing the pool changes memory use only, not any computed value.
+    """
+    if next(model.parameters()).device.type == "mps":
+        torch.mps.empty_cache()
+
+
 def response_logprobs(model, prompts, responses, vector, placeholder_id: int) -> torch.Tensor:
     """Sum of log p(response token | prefix) over response positions, one value per row.
 
@@ -86,6 +98,7 @@ def reference_logprobs(model, pairs, x_init, placeholder_id: int, batch_size: in
         lc, lr = _pair_logprobs(model, pairs[s : s + batch_size], x, placeholder_id)
         c += lc.tolist()
         r += lr.tolist()
+        _release_cache(model)
     return {"chosen": np.array(c), "rejected": np.array(r)}
 
 
@@ -105,6 +118,7 @@ def eval_loss(model, pairs, ref, vector, placeholder_id: int, beta: float, batch
         idx = np.arange(s, min(s + batch_size, len(pairs)))
         loss, _, _ = _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta)
         total += loss.sum().item()
+        _release_cache(model)
     return total / len(pairs)
 
 
@@ -158,11 +172,13 @@ def train_vector(
             step_loss, prefs = 0.0, []
             for m in range(0, len(batch), micro):
                 idx = batch[m : m + micro]
-                loss, pref, _ = _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta)
+                loss, pref, anchor = _batch_loss(model, pairs, idx, ref, vec, placeholder_id, beta)
                 (loss.sum() / len(batch)).backward()
                 step_loss += loss.sum().item() / len(batch)
                 prefs += pref.tolist()
             opt.step()
+            del loss, pref, anchor  # drop the last graph so its buffers can be released
+            _release_cache(model)
             if out["first_step_pref_arg"] is None:
                 out["first_step_pref_arg"] = prefs
             out["loss"].append(step_loss)
