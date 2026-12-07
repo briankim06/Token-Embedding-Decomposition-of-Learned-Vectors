@@ -1,0 +1,23 @@
+{
+  "device": "mps",
+  "n_generations_timed": 40,
+  "n_steps_timed": 20,
+  "projection": {
+    "halve_training_set": false,
+    "halving_waived": false,
+    "limit_hours": 4.0,
+    "n_generations": 1300,
+    "n_pair_forwards": 4600,
+    "n_steps": 2520,
+    "n_teacher_generations": 600,
+    "over_limit": false,
+    "projected_hours": 3.707278147308421,
+    "projected_seconds": 13346.201330310316
+  },
+  "sec_per_generation": 0.7921572812512749,
+  "sec_per_pair_forward": 0.4025313770500361,
+  "sec_per_step": 3.806760431152361,
+  "sec_per_teacher_generation": 2.245017687500513,
+  "teacher_model_id": "google/gemma-3-4b-it",
+  "teacher_revision": "093f9f388b31de276ce2de164bdc2081324b9767"
+}
