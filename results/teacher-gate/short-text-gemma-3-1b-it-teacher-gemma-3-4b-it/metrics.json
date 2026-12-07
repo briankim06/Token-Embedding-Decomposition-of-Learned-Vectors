@@ -1,0 +1,25 @@
+{
+  "device": "mps",
+  "heldout": {
+    "default_hit_cap": 97,
+    "n_kept": 25,
+    "n_questions": 100,
+    "share_kept": 0.25,
+    "teacher_hit_cap": 54
+  },
+  "lima_revision": "68958e98267f5fb4a52a03ebcdae4ae59213fa7c",
+  "question_source": "GAIR/lima",
+  "teacher_dtype": "float32",
+  "teacher_gate": {
+    "word_count": {
+      "default_mean": 133.34,
+      "passed": false,
+      "rule": "teacher_mean <= 0.5 * default_mean",
+      "teacher_mean": 94.06,
+      "verifier": "word_count"
+    }
+  },
+  "teacher_gate_passed": false,
+  "teacher_model_id": "google/gemma-3-4b-it",
+  "teacher_revision": "093f9f388b31de276ce2de164bdc2081324b9767"
+}
